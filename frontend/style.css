@@ -2186,6 +2186,15 @@ table.standings-table {
   border-color: var(--accent);
 }
 
+/* 경기 상세로 연결되지 않는 정적 대진표(K리그2 승격 PO 등) - 클릭 가능해 보이지 않게 한다. */
+.bracket-match.static {
+  cursor: default;
+}
+
+.bracket-match.static:hover {
+  border-color: var(--border);
+}
+
 .bracket-team {
   display: flex;
   align-items: center;

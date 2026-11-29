@@ -68,6 +68,8 @@ const state = {
   // 남은 일정(2026-11-24 요청 - "각 리그 플레이오프 대진표, 경기 일정 등") 펼침 상태 - 리그를
   // 다시 열 때까지만 기억한다.
   scheduleOpen: false,
+  // K리그2 승격 플레이오프 대진표(2026-11-29) 펼침 상태 - 리그를 다시 열 때까지만 기억한다.
+  playoffBracketOpen: false,
 };
 
 const el = {
@@ -455,6 +457,54 @@ const PROMOTION_RULE_NOTE = {
   K4: "⬆ 우승 시 자동 승격, 2위는 K3리그 최하위팀과 승격 플레이오프를 치러요.",
 };
 
+// 2026 K리그2 승격 플레이오프 대진표(2026-11-29 요청) - API-Football가 이 대회의 정규리그 순위만
+// 내려주고 플레이오프 경기는 fixture로 아직 안 잡아줘서(확인 완료, 2026-11-29) 다른 대회처럼
+// hasBracket 파이프라인(routes/leagueBracket.js)에 태울 수가 없다. 1년에 한 번, 며칠만 쓰는
+// 정적인 대진이라 확정된 실제 대진(최종 순위 기준 3위 서울이랜드FC-6위 부산아이파크,
+// 4위 대구FC-5위 화성FC, 준PO 12/2 19시 / 결승 12/5 16시30분, 기사 교차 확인)을 그대로 손으로
+// 넣어둔다 - 결승 진출팀이 가려지면 이 객체만 갱신하면 된다. 팀 id/크레스트는 standings API 응답과
+// 동일하게 맞췄다.
+const KL2_PLAYOFF_2026 = {
+  semifinalRound: "준PO · 12월 2일(화) 19:00",
+  finalRound: "PO(결승) · 12월 5일(금) 16:30",
+  semifinals: [
+    {
+      home: { id: "2749", name: "서울이랜드FC", shortName: "서울이랜드FC", crest: "https://media.api-sports.io/football/teams/2749.png" },
+      away: { id: "2752", name: "부산아이파크", shortName: "부산아이파크", crest: "https://media.api-sports.io/football/teams/2752.png" },
+    },
+    {
+      home: { id: "2747", name: "대구FC", shortName: "대구FC", crest: "https://media.api-sports.io/football/teams/2747.png" },
+      away: { id: "7087", name: "화성FC", shortName: "화성FC", crest: "/img/emblems/화성.png" },
+    },
+  ],
+};
+
+function kl2PlayoffMatchHtml(home, away) {
+  return `
+    <div class="bracket-match static">
+      <div class="bracket-team">${crestImg(home, "team-crest")}<span>${home.shortName || home.name}</span></div>
+      <div class="bracket-team">${crestImg(away, "team-crest")}<span>${away.shortName || away.name}</span></div>
+    </div>
+  `;
+}
+
+function kl2PlayoffBracketHtml() {
+  const data = KL2_PLAYOFF_2026;
+  return `
+    <div class="bracket-scroll">
+      <div class="bracket-column">
+        <div class="bracket-round-title">${data.semifinalRound}</div>
+        ${data.semifinals.map((m) => kl2PlayoffMatchHtml(m.home, m.away)).join("")}
+      </div>
+      <div class="bracket-column">
+        <div class="bracket-round-title">${data.finalRound}</div>
+        ${kl2PlayoffMatchHtml({ name: "준PO 승자" }, { name: "준PO 승자" })}
+      </div>
+    </div>
+    <div class="promotion-rule-note">승자가 K리그1로 승격해요. 패자는 K리그1 12위 팀과 승강 플레이오프를 치러요.</div>
+  `;
+}
+
 // 리그 하나를 고르면 소속 팀 중 원하는 팀만 골라 알림을 켤 수 있다(2026-11-24 요청 - "알림을...그
 // 리그나 대회 탭 클릭하면 알림 설정할 수 있게해줘 모든 팀이 아니고" - 처음엔 리그 전체를 한 번에
 // 구독시켰는데, 전부가 아니라 고를 수 있어야 한다는 피드백을 받아 선택형 모달로 바꿨다). "나의 팀"
@@ -555,10 +605,17 @@ function renderTables(tables, silent, comp) {
   const scheduleToggleHtml = state.remainingFixtures.length
     ? `<button type="button" class="sim-toggle-btn" id="schedule-toggle-btn">📅 ${state.scheduleOpen ? "일정 접기" : "남은 일정"}</button>`
     : "";
+  // 2026 K리그2 승격 플레이오프 대진표 버튼(2026-11-29 요청) - KL2_PLAYOFF_2026 참고. 남은 일정과
+  // 달리 API-Football 데이터가 아니라 손으로 넣은 정적 대진이라 remainingFixtures와 무관하게 뜬다.
+  const playoffBracketToggleHtml =
+    comp?.code === "KL2"
+      ? `<button type="button" class="sim-toggle-btn" id="playoff-bracket-toggle-btn">🏆 ${state.playoffBracketOpen ? "대진표 접기" : "승격 PO 대진표"}</button>`
+      : "";
 
   el.standingsWrap.innerHTML =
-    `<div class="league-action-row">${bulkNotifyBtnHtml(tables)}${simToggleHtml}${scheduleToggleHtml}</div>` +
+    `<div class="league-action-row">${bulkNotifyBtnHtml(tables)}${simToggleHtml}${scheduleToggleHtml}${playoffBracketToggleHtml}</div>` +
     (ruleNote ? `<div class="promotion-rule-note">${ruleNote}</div>` : "") +
+    (state.playoffBracketOpen ? `<div class="league-schedule-section">${kl2PlayoffBracketHtml()}</div>` : "") +
     (state.simMode ? renderSimulatorPanel(state.remainingFixtures) + `<div id="sim-tables-output"></div>` : tablesHtml) +
     (state.scheduleOpen ? `<div class="league-schedule-section">${renderFixturesList(state.remainingFixtures)}</div>` : "");
 
@@ -571,6 +628,11 @@ function renderTables(tables, silent, comp) {
 
   document.getElementById("schedule-toggle-btn")?.addEventListener("click", () => {
     state.scheduleOpen = !state.scheduleOpen;
+    renderTables(state.lastTables, true, state.lastComp);
+  });
+
+  document.getElementById("playoff-bracket-toggle-btn")?.addEventListener("click", () => {
+    state.playoffBracketOpen = !state.playoffBracketOpen;
     renderTables(state.lastTables, true, state.lastComp);
   });
 
