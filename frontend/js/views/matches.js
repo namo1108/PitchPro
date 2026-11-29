@@ -120,6 +120,45 @@ export function setDayOffset(offset) {
 // 시작됐으면(번호가 바뀌었으면) 이 응답은 버리고 화면을 안 건드린다.
 let matchesRequestId = 0;
 
+// 2026 K리그2 승격 플레이오프 준PO(2026-11-29 요청 - "12월 2일 경기에 넣어줘") - API-Football가 이
+// 대회의 플레이오프 경기는 fixture로 아직 안 잡아줘서(leagues.js의 KL2_PLAYOFF_2026 대진표 패널과
+// 같은 이유로 확인됨) 보통은 경기 목록에 자동으로 안 뜬다. 12/2 날짜 조회에만 실제 경기와 똑같은
+// 모양으로 손수 끼워 넣어서, 평소 쓰는 경기 카드(크레스트/킥오프 시각/알림 벨)를 그대로 재사용한다 -
+// 팀 id도 실제 구단 id라 즐겨찾기/알림 기능과도 자연스럽게 맞물린다. 결승(12/5, 팀 미정)은 날짜가
+// 와도 상대가 정해지기 전까진 넣지 않는다.
+const KL2_PLAYOFF_DATE_ISO = "2026-12-02";
+const KL2_PLAYOFF_COMPETITION = { code: "KL2", name: "K리그2", emblem: "https://media.api-sports.io/football/leagues/293.png" };
+function kl2PlayoffVirtualMatch(id, utcDate, home, away) {
+  return {
+    id,
+    utcDate,
+    status: "SCHEDULED",
+    matchday: "승격 플레이오프 준PO",
+    competition: KL2_PLAYOFF_COMPETITION,
+    homeTeam: home,
+    awayTeam: away,
+    score: { fullTime: { home: null, away: null } },
+    elapsed: null,
+    extraElapsed: null,
+  };
+}
+// 준PO는 정규리그 최종 순위 3위(홈) vs 6위(원정), 4위(홈) vs 5위(원정) - 홈팀을 앞에 둬서 순위대로
+// 보이게 한다(사용자 요청 - "순위대로").
+const KL2_PLAYOFF_SEMIFINAL_MATCHES = [
+  kl2PlayoffVirtualMatch(
+    "kl2po2026-semi-1",
+    "2026-12-02T10:00:00Z", // KST 19:00
+    { id: "2749", name: "서울이랜드FC", shortName: "서울이랜드FC", crest: "https://media.api-sports.io/football/teams/2749.png" },
+    { id: "2752", name: "부산아이파크", shortName: "부산아이파크", crest: "https://media.api-sports.io/football/teams/2752.png" }
+  ),
+  kl2PlayoffVirtualMatch(
+    "kl2po2026-semi-2",
+    "2026-12-02T10:00:00Z", // KST 19:00
+    { id: "2747", name: "대구FC", shortName: "대구FC", crest: "https://media.api-sports.io/football/teams/2747.png" },
+    { id: "7087", name: "화성FC", shortName: "화성FC", crest: "/img/emblems/화성.png" }
+  ),
+];
+
 export async function loadMatches(opts = {}) {
   const requestId = ++matchesRequestId;
   el.dateLabel.textContent = formatDateLabel(state.dayOffset);
@@ -136,6 +175,7 @@ export async function loadMatches(opts = {}) {
     const data = await fetchJSON(`/matches?date=${iso}`);
     if (requestId !== matchesRequestId) return; // 더 최신 요청이 이미 시작됨 - 이 응답은 버린다
     const matches = data.matches || [];
+    if (iso === KL2_PLAYOFF_DATE_ISO) matches.push(...KL2_PLAYOFF_SEMIFINAL_MATCHES);
     state.lastMatches = matches;
     renderMatches(matches);
     renderScoreTicker(matches);
