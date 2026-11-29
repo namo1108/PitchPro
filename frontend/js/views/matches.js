@@ -262,9 +262,19 @@ export async function loadMatches(opts = {}) {
 // 배너가 너무 소란스러워서 5대리그+UEFA 클럽대항전+K리그1만 보여주고(주요 리그만), 종료된 경기는
 // 리그 상관없이 전부 보여준다(배지로 어느 리그인지 구분되니 문제 없음).
 const TICKER_LIVE_LEAGUE_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "CL", "EL", "ECL", "KL1"]);
+// 종료된 경기 중 이 리그들은 라운드로빈에서 먼저 뽑힌다(아래 설명).
+const TICKER_PRIORITY_FINISHED_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "CL", "EL", "ECL", "KL1", "KL2", "MLS"]);
+const TICKER_MAX_ITEMS = 12;
 
+// 종료된 경기를 날짜 배열에 나온 순서 그대로 앞에서부터 12개 잘랐더니, 그날 경기 수가 적은
+// 리그(예: 에레디비지에/EFL 챔피언십처럼 경기가 일찍 끝나 배열 앞쪽에 오는 리그)가 슬롯을 다
+// 채워버려서 K리그/분데스리가/세리아/MLS처럼 실제로 결과가 있는 주요 리그가 통째로 안 보이는
+// 버그가 있었다("K리그는 안나와 분데스리가도 안나오고 세리아도 없고 MLS도 없고" 제보,
+// 2026-11-29). 리그별로 한 경기씩 번갈아 뽑는 라운드로빈으로 바꿔서, 어떤 리그든 경기가 있으면
+// 최소 1경기는 먼저 보이게 하고, 그중에서도 주요 리그를 라운드로빈 순서상 앞에 둔다.
 function tickerItemsFromMatches(matches) {
-  const items = [];
+  const liveItems = [];
+  const finishedByComp = new Map(); // code -> items[]
   for (const m of matches) {
     const home = m.homeTeam.shortName || m.homeTeam.name;
     const away = m.awayTeam.shortName || m.awayTeam.name;
@@ -272,15 +282,33 @@ function tickerItemsFromMatches(matches) {
     const a = m.score.fullTime.away;
     if (h == null || a == null) continue; // 아직 킥오프 전이라 스코어 자체가 없음
     const scoreLine = `${home} ${h}-${a} ${away}`;
+    const code = m.competition?.code || "";
     if (m.status === "FINISHED") {
-      items.push({ priority: 1, matchId: m.id, competition: m.competition, text: `경기 종료 · ${scoreLine}` });
-    } else if (LIVE_STATUSES.has(m.status) && TICKER_LIVE_LEAGUE_CODES.has(m.competition?.code)) {
-      items.push({ priority: 0, matchId: m.id, competition: m.competition, text: `🔴 실시간 · ${scoreLine}` });
+      if (!finishedByComp.has(code)) finishedByComp.set(code, []);
+      finishedByComp.get(code).push({ matchId: m.id, competition: m.competition, text: `경기 종료 · ${scoreLine}` });
+    } else if (LIVE_STATUSES.has(m.status) && TICKER_LIVE_LEAGUE_CODES.has(code)) {
+      liveItems.push({ matchId: m.id, competition: m.competition, text: `🔴 실시간 · ${scoreLine}` });
     }
   }
-  // 진행 중인 경기를 종료된 경기보다 앞에 둔다 - 너무 길어지면 한 바퀴 도는 데 오래 걸려서(뉴스
-  // 묶음과 합쳐 전체 길이를 생각해야 함, 2026-11-29) 12개로 제한한다.
-  return items.sort((a, b) => a.priority - b.priority).slice(0, 12);
+
+  const codes = [...finishedByComp.keys()].sort((a, b) => {
+    const aMajor = TICKER_PRIORITY_FINISHED_CODES.has(a) ? 0 : 1;
+    const bMajor = TICKER_PRIORITY_FINISHED_CODES.has(b) ? 0 : 1;
+    return aMajor - bMajor;
+  });
+  const finishedRoundRobin = [];
+  for (let round = 0; ; round++) {
+    let addedThisRound = false;
+    for (const code of codes) {
+      const item = finishedByComp.get(code)[round];
+      if (item) {
+        finishedRoundRobin.push(item);
+        addedThisRound = true;
+      }
+    }
+    if (!addedThisRound) break;
+  }
+  return [...liveItems, ...finishedRoundRobin].slice(0, TICKER_MAX_ITEMS);
 }
 
 // 배너에 경기 결과뿐 아니라 실제 뉴스 기사도 보여달라는 요청(2026-11-29) - /news는 이미 리그별로
