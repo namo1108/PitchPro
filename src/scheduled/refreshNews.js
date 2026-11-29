@@ -1,7 +1,7 @@
 import { fetchAllNewsFeeds } from "../sources/newsRss.js";
 import { normalizeNewsItem } from "../adapters/newsAdapter.js";
 import { putJSON } from "../lib/kv.js";
-import { KV_KEYS } from "../lib/config.js";
+import { KV_KEYS, findCompetition } from "../lib/config.js";
 import { buildNewsClassifier, leagueCodeOptions } from "../lib/newsClassifier.js";
 import { classifyNewsWithLlm } from "../lib/newsLlmClassifier.js";
 
@@ -31,10 +31,13 @@ export async function refreshNews(env) {
   const llmCodes = await classifyNewsWithLlm(env, deduped).catch(() => null);
   const labelByCode = Object.fromEntries(leagueCodeOptions().map((o) => [o.code, o.label]));
 
+  // 리그 엠블럼(2026-11-29 요청 - "각 리그에 맞는 엠블럼 넣어서 구분") - config.js COMPETITIONS에
+  // 이미 있는 실제 엠블럼 URL을 코드로 바로 찾아 붙인다(새로 만든 이미지 아님).
   const news = deduped.map((n, i) => {
     const llmCode = llmCodes?.[i];
-    if (llmCode && labelByCode[llmCode]) return { ...n, leagueCode: llmCode, leagueLabel: labelByCode[llmCode] };
-    return { ...n, ...classify(`${n.title} ${n.description}`) };
+    const classified = llmCode && labelByCode[llmCode] ? { leagueCode: llmCode, leagueLabel: labelByCode[llmCode] } : classify(`${n.title} ${n.description}`);
+    const leagueEmblem = classified?.leagueCode ? findCompetition(classified.leagueCode)?.emblem || null : null;
+    return { ...n, ...classified, leagueEmblem };
   });
 
   if (news.length > 0) {

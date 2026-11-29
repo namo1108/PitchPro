@@ -840,11 +840,34 @@ html[data-toss-app] .score-ticker {
 }
 
 .score-ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 0 14px;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--text-primary);
   cursor: pointer;
+}
+
+/* 뉴스/경기결과 기사마다 그 리그 엠블럼을 붙여서 한눈에 구분되게 한다(2026-11-29). */
+.score-ticker-emblem {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+/* "📰 뉴스"/"⚽ 경기결과" 묶음 제목 - 뒤섞이지 않게 구분해달라는 요청(2026-11-29). */
+.score-ticker-label {
+  flex-shrink: 0;
+  padding: 3px 12px;
+  margin: 0 4px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 800;
 }
 
 .score-ticker-sep {

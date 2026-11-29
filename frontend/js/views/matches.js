@@ -149,25 +149,19 @@ export async function loadMatches(opts = {}) {
 }
 
 // 경기 탭 하단 골/결과 소식 배너(2026-11-28 요청 - "리그별 주요 뉴스나 골 소식을 경기일정 하단에
-// 배너로"). 뉴스 기사는 리그 태그가 없어(소스가 BBC/동아 둘뿐) 리그별로 못 거르지만, 이미 갖고
-// 있는 실제 골 이벤트/최종 결과는 경기별로 어느 대회 소속인지 다 알고 있어서 이걸로 구성한다 -
-// 대회명을 각 항목 앞에 붙여서 "리그별" 소식처럼 보이게 한다.
+// 배너로"). 각 경기 객체에 이미 실려오는 m.competition(code/name/emblem)을 그대로 써서 어느 대회
+// 소속인지 엠블럼으로 보여준다(2026-11-29 요청 - "각 리그에 맞는 엠블럼 넣어서 구분").
 function tickerItemsFromMatches(matches) {
   const items = [];
   for (const m of matches) {
-    const compName = m.competition?.name || "";
     const home = m.homeTeam.shortName || m.homeTeam.name;
     const away = m.awayTeam.shortName || m.awayTeam.name;
     const scoreLine = `${home} ${m.score.fullTime.home ?? 0}-${m.score.fullTime.away ?? 0} ${away}`;
     for (const g of m.goalEvents || []) {
-      items.push({
-        minute: eventMinute(g),
-        matchId: m.id,
-        text: `[${compName}] ${g.scorer || "득점"} ${g.minute}' · ${scoreLine}`,
-      });
+      items.push({ minute: eventMinute(g), matchId: m.id, competition: m.competition, text: `${g.scorer || "득점"} ${g.minute}' · ${scoreLine}` });
     }
     if (m.status === "FINISHED") {
-      items.push({ minute: 999, matchId: m.id, text: `[${compName}] 경기 종료 · ${scoreLine}` });
+      items.push({ minute: 999, matchId: m.id, competition: m.competition, text: `경기 종료 · ${scoreLine}` });
     }
   }
   // 최근 골/결과가 앞쪽에 오도록 분 역순 정렬 - 너무 길어지지 않게 최근 20개만.
@@ -175,37 +169,47 @@ function tickerItemsFromMatches(matches) {
 }
 
 // 배너에 경기 결과뿐 아니라 실제 뉴스 기사도 보여달라는 요청(2026-11-29) - /news는 이미 리그별로
-// 분류돼 있으니(newsClassifier.js/newsLlmClassifier.js) 그 라벨을 그대로 붙인다. 분류가 안 된
-// 기사도 아예 빼지 않고 "[뉴스]"로 보여준다 - 기사 자체가 안 보이는 것보다는 낫다.
+// 분류돼 있으니(newsClassifier.js/newsLlmClassifier.js) 그 라벨+엠블럼을 그대로 쓴다. 분류가 안 된
+// 기사도 아예 빼지 않고 보여준다(엠블럼 없이 제목만) - 기사 자체가 안 보이는 것보다는 낫다.
 async function newsTickerItems() {
   try {
     const data = await fetchJSON("/news");
     return (data.items || []).slice(0, 15).map((n) => ({
       link: n.link,
-      text: n.leagueLabel ? `[${n.leagueLabel}] ${n.title}` : `[뉴스] ${n.title}`,
+      competition: n.leagueEmblem ? { emblem: n.leagueEmblem, name: n.leagueLabel } : null,
+      text: n.title,
     }));
   } catch {
     return [];
   }
 }
 
+// 뉴스/경기결과를 뒤섞지 말고 구분해서 보여달라는 요청(2026-11-29) - 묶음별로 라벨을 하나씩 붙인다.
+function tickerSectionHtml(label, items) {
+  if (!items.length) return "";
+  const itemsHtml = items
+    .map((it) => {
+      const emblem = it.competition ? emblemImg(it.competition, "score-ticker-emblem") : "";
+      const inner = `${emblem}<span class="score-ticker-text">${escapeHtml(it.text)}</span>`;
+      return it.link
+        ? `<span class="score-ticker-item" data-link="${escapeHtml(it.link)}">${inner}</span>`
+        : `<span class="score-ticker-item" data-match-id="${it.matchId}">${inner}</span>`;
+    })
+    .join('<span class="score-ticker-sep">•</span>');
+  return `<span class="score-ticker-label">${label}</span>${itemsHtml}`;
+}
+
 async function renderScoreTicker(matches) {
   if (!el.scoreTicker) return;
   const [newsItems, matchItems] = await Promise.all([newsTickerItems(), tickerItemsFromMatches(matches)]);
-  const items = [...newsItems, ...matchItems];
-  if (!items.length) {
+  const sections = [tickerSectionHtml("📰 뉴스", newsItems), tickerSectionHtml("⚽ 경기결과", matchItems)].filter(Boolean);
+  if (!sections.length) {
     el.scoreTicker.style.display = "none";
     el.scoreTicker.innerHTML = "";
     el.matchesList.style.paddingBottom = "";
     return;
   }
-  const itemsHtml = items
-    .map((it) =>
-      it.link
-        ? `<span class="score-ticker-item" data-link="${escapeHtml(it.link)}">${escapeHtml(it.text)}</span>`
-        : `<span class="score-ticker-item" data-match-id="${it.matchId}">${escapeHtml(it.text)}</span>`
-    )
-    .join('<span class="score-ticker-sep">•</span>');
+  const itemsHtml = sections.join('<span class="score-ticker-sep">•</span>');
   // 끊김 없이 순환하도록 내용을 통째로 두 번 이어붙인다(한 바퀴 돌면 다음 바퀴로 자연스럽게 이어짐).
   el.scoreTicker.innerHTML = `<div class="score-ticker-track">${itemsHtml}<span class="score-ticker-sep">•</span>${itemsHtml}</div>`;
   el.scoreTicker.style.display = "block";
