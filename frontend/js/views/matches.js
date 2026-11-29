@@ -237,7 +237,7 @@ export async function loadMatches(opts = {}) {
     if (iso === KL2_PLAYOFF_FINAL_DATE_ISO) matches.push(KL2_PLAYOFF_FINAL_MATCH);
     state.lastMatches = matches;
     renderMatches(matches);
-    renderScoreTicker(matches);
+    renderScoreTicker(matches, iso);
     state.loadedOffsets.add(state.dayOffset);
     if (!opts.silent && !alreadyLoaded) fadeIn(el.matchesList);
     startAutoRefresh();
@@ -328,14 +328,21 @@ function tickerSectionHtml(label, items) {
 // 분 단위로 약간 늦게 갱신돼도 무방하다 - 실제 경기 카드는 이미 정확한 실시간 값을 보여준다).
 let lastTickerContentHtml = null;
 let lastTickerRebuildAt = 0;
+// 어느 날짜를 보고 있을 때 마지막으로 티커를 그렸는지 - 최소 간격 제한은 "같은 날짜를 계속 보는
+// 동안" 깜빡이지 않게 하려는 목적이라, 날짜를 바꿔서 들어왔을 땐 무조건 그 즉시 새로 그려야 한다.
+// 이걸 안 챙겨서(2026-11-29) 다른 날짜(12/2 등)를 봤다가 돌아오면 그 사이 실제로 업데이트된
+// 경기결과가 최대 90초까지 안 보이는 버그가 있었다("경기결과가 또 안나와" 제보로 확인) - 심하면
+// 그 사이 날짜가 또 바뀌어서 계속 묵은 내용만 보이는 경우도 있었다.
+let lastTickerDateIso = null;
 const TICKER_MIN_REBUILD_INTERVAL_MS = 90 * 1000;
 
-async function renderScoreTicker(matches) {
+async function renderScoreTicker(matches, dateIso) {
   if (!el.scoreTicker) return;
   const [newsItems, matchItems] = await Promise.all([newsTickerItems(), tickerItemsFromMatches(matches)]);
   const sections = [tickerSectionHtml("📰 뉴스", newsItems), tickerSectionHtml("⚽ 경기결과", matchItems)].filter(Boolean);
   if (!sections.length) {
     lastTickerContentHtml = null;
+    lastTickerDateIso = dateIso;
     el.scoreTicker.style.display = "none";
     el.scoreTicker.innerHTML = "";
     el.matchesList.style.paddingBottom = "";
@@ -344,10 +351,12 @@ async function renderScoreTicker(matches) {
   const itemsHtml = sections.join('<span class="score-ticker-sep">•</span>');
   el.scoreTicker.style.display = "block";
   el.matchesList.style.paddingBottom = "48px"; // 배너에 마지막 경기 카드가 가려지지 않게
-  const unchanged = itemsHtml === lastTickerContentHtml;
-  const tooSoon = Date.now() - lastTickerRebuildAt < TICKER_MIN_REBUILD_INTERVAL_MS;
+  const dateChanged = dateIso !== lastTickerDateIso;
+  const unchanged = !dateChanged && itemsHtml === lastTickerContentHtml;
+  const tooSoon = !dateChanged && Date.now() - lastTickerRebuildAt < TICKER_MIN_REBUILD_INTERVAL_MS;
   if (unchanged || (tooSoon && lastTickerContentHtml !== null)) return; // 애니메이션을 끊지 않는다
   lastTickerContentHtml = itemsHtml;
+  lastTickerDateIso = dateIso;
   lastTickerRebuildAt = Date.now();
 
   // 끊김 없이 순환하도록 내용을 통째로 두 번 이어붙인다(한 바퀴 돌면 다음 바퀴로 자연스럽게 이어짐).
