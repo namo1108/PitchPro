@@ -215,21 +215,39 @@ function tickerSectionHtml(label, items) {
   return `<span class="score-ticker-label">${label}</span>${itemsHtml}`;
 }
 
+// 30초 자동 새로고침(startAutoRefresh)마다 loadMatches -> renderScoreTicker가 다시 불리는데, 그때마다
+// innerHTML을 통째로 새로 그리면 애니메이션도 새 엘리먼트로 교체돼서 스크롤 위치가 맨 처음(뉴스)으로
+// 리셋된다 - 경기결과를 보고 있는 도중에 갑자기 뉴스로 끊겨 돌아가는 것처럼 보였다(2026-11-29 제보,
+// "경기결과 나오다가 갑자기 끊기고 뉴스로 돌아와 순환이 안되는거 같아"). 내용이 안 바뀌었으면 DOM을
+// 아예 안 건드리고, 라이브 경기 경과 분처럼 거의 매번 바뀌는 내용이라도 최소 간격(90초)보다 자주는
+// 다시 그리지 않는다 - 그래야 라이브 중에도 몇 초마다 끊기는 일이 없다(티커는 어차피 참고용이라
+// 분 단위로 약간 늦게 갱신돼도 무방하다 - 실제 경기 카드는 이미 정확한 실시간 값을 보여준다).
+let lastTickerContentHtml = null;
+let lastTickerRebuildAt = 0;
+const TICKER_MIN_REBUILD_INTERVAL_MS = 90 * 1000;
+
 async function renderScoreTicker(matches) {
   if (!el.scoreTicker) return;
   const [newsItems, matchItems] = await Promise.all([newsTickerItems(), tickerItemsFromMatches(matches)]);
   const sections = [tickerSectionHtml("📰 뉴스", newsItems), tickerSectionHtml("⚽ 경기결과", matchItems)].filter(Boolean);
   if (!sections.length) {
+    lastTickerContentHtml = null;
     el.scoreTicker.style.display = "none";
     el.scoreTicker.innerHTML = "";
     el.matchesList.style.paddingBottom = "";
     return;
   }
   const itemsHtml = sections.join('<span class="score-ticker-sep">•</span>');
-  // 끊김 없이 순환하도록 내용을 통째로 두 번 이어붙인다(한 바퀴 돌면 다음 바퀴로 자연스럽게 이어짐).
-  el.scoreTicker.innerHTML = `<div class="score-ticker-track">${itemsHtml}<span class="score-ticker-sep">•</span>${itemsHtml}</div>`;
   el.scoreTicker.style.display = "block";
   el.matchesList.style.paddingBottom = "48px"; // 배너에 마지막 경기 카드가 가려지지 않게
+  const unchanged = itemsHtml === lastTickerContentHtml;
+  const tooSoon = Date.now() - lastTickerRebuildAt < TICKER_MIN_REBUILD_INTERVAL_MS;
+  if (unchanged || (tooSoon && lastTickerContentHtml !== null)) return; // 애니메이션을 끊지 않는다
+  lastTickerContentHtml = itemsHtml;
+  lastTickerRebuildAt = Date.now();
+
+  // 끊김 없이 순환하도록 내용을 통째로 두 번 이어붙인다(한 바퀴 돌면 다음 바퀴로 자연스럽게 이어짐).
+  el.scoreTicker.innerHTML = `<div class="score-ticker-track">${itemsHtml}<span class="score-ticker-sep">•</span>${itemsHtml}</div>`;
 
   el.scoreTicker.querySelectorAll("[data-match-id]").forEach((span) => {
     span.addEventListener("click", () => loadMatchDetail(span.dataset.matchId));
