@@ -158,6 +158,12 @@ export async function loadMatches(opts = {}) {
 // 제보(2026-11-29)를 받고서야 이 루프가 항상 빈 배열만 돌고 있었단 걸 확인했다. 득점자 없이도
 // 실제로 있는 데이터(진행 중/종료 스코어)만으로 보여주게 고쳤다 - 진행 중인 경기도 포함해서
 // 라이브 스코어 티커 역할도 겸한다.
+// 라이브 경기는 "90+1'"처럼 분 단위 표기가 뉴스 묶음과 섞이니 시계처럼 보여 지저분하다는 제보
+// (2026-11-29) - 분 표기를 빼고 "실시간"으로만 표시한다. 또한 라이브는 비주류 리그까지 다 뜨면
+// 배너가 너무 소란스러워서 5대리그+UEFA 클럽대항전+K리그1만 보여주고(주요 리그만), 종료된 경기는
+// 리그 상관없이 전부 보여준다(배지로 어느 리그인지 구분되니 문제 없음).
+const TICKER_LIVE_LEAGUE_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "CL", "EL", "ECL", "KL1"]);
+
 function tickerItemsFromMatches(matches) {
   const items = [];
   for (const m of matches) {
@@ -169,9 +175,8 @@ function tickerItemsFromMatches(matches) {
     const scoreLine = `${home} ${h}-${a} ${away}`;
     if (m.status === "FINISHED") {
       items.push({ priority: 1, matchId: m.id, competition: m.competition, text: `경기 종료 · ${scoreLine}` });
-    } else if (LIVE_STATUSES.has(m.status)) {
-      const liveLabel = liveMinuteLabel(m.status, getDisplayElapsed(m.id, m.elapsed, m.extraElapsed), m.extraElapsed);
-      items.push({ priority: 0, matchId: m.id, competition: m.competition, text: `🔴 ${liveLabel} · ${scoreLine}` });
+    } else if (LIVE_STATUSES.has(m.status) && TICKER_LIVE_LEAGUE_CODES.has(m.competition?.code)) {
+      items.push({ priority: 0, matchId: m.id, competition: m.competition, text: `🔴 실시간 · ${scoreLine}` });
     }
   }
   // 진행 중인 경기를 종료된 경기보다 앞에 둔다 - 너무 길어지면 한 바퀴 도는 데 오래 걸려서(뉴스
