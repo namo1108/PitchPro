@@ -2273,9 +2273,18 @@ table.standings-table {
   line-height: 1.4;
 }
 
+/* 알림 설정/순위 시뮬레이터/남은 일정 버튼이 전부 display:block + margin-left:auto라 하나씩
+   세로로 쌓여 보기 안 좋다는 피드백(2026-11-29) - 한 줄(좁으면 줄바꿈)로 묶는 컨테이너를 두고,
+   버튼 자체는 그 안의 보통 플렉스 아이템으로 바꿨다. */
+.league-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .sim-toggle-btn {
-  display: block;
-  margin: 0 0 10px auto;
   background: rgba(36, 229, 131, 0.12);
   border: 1px solid var(--accent);
   color: var(--accent);

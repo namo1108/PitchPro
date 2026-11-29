@@ -174,9 +174,25 @@ function tickerItemsFromMatches(matches) {
   return items.sort((a, b) => b.minute - a.minute).slice(0, 20);
 }
 
-function renderScoreTicker(matches) {
+// 배너에 경기 결과뿐 아니라 실제 뉴스 기사도 보여달라는 요청(2026-11-29) - /news는 이미 리그별로
+// 분류돼 있으니(newsClassifier.js/newsLlmClassifier.js) 그 라벨을 그대로 붙인다. 분류가 안 된
+// 기사도 아예 빼지 않고 "[뉴스]"로 보여준다 - 기사 자체가 안 보이는 것보다는 낫다.
+async function newsTickerItems() {
+  try {
+    const data = await fetchJSON("/news");
+    return (data.items || []).slice(0, 15).map((n) => ({
+      link: n.link,
+      text: n.leagueLabel ? `[${n.leagueLabel}] ${n.title}` : `[뉴스] ${n.title}`,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function renderScoreTicker(matches) {
   if (!el.scoreTicker) return;
-  const items = tickerItemsFromMatches(matches);
+  const [newsItems, matchItems] = await Promise.all([newsTickerItems(), tickerItemsFromMatches(matches)]);
+  const items = [...newsItems, ...matchItems];
   if (!items.length) {
     el.scoreTicker.style.display = "none";
     el.scoreTicker.innerHTML = "";
@@ -184,7 +200,11 @@ function renderScoreTicker(matches) {
     return;
   }
   const itemsHtml = items
-    .map((it) => `<span class="score-ticker-item" data-match-id="${it.matchId}">${escapeHtml(it.text)}</span>`)
+    .map((it) =>
+      it.link
+        ? `<span class="score-ticker-item" data-link="${escapeHtml(it.link)}">${escapeHtml(it.text)}</span>`
+        : `<span class="score-ticker-item" data-match-id="${it.matchId}">${escapeHtml(it.text)}</span>`
+    )
     .join('<span class="score-ticker-sep">•</span>');
   // 끊김 없이 순환하도록 내용을 통째로 두 번 이어붙인다(한 바퀴 돌면 다음 바퀴로 자연스럽게 이어짐).
   el.scoreTicker.innerHTML = `<div class="score-ticker-track">${itemsHtml}<span class="score-ticker-sep">•</span>${itemsHtml}</div>`;
@@ -193,6 +213,9 @@ function renderScoreTicker(matches) {
 
   el.scoreTicker.querySelectorAll("[data-match-id]").forEach((span) => {
     span.addEventListener("click", () => loadMatchDetail(span.dataset.matchId));
+  });
+  el.scoreTicker.querySelectorAll("[data-link]").forEach((span) => {
+    span.addEventListener("click", () => window.open(span.dataset.link, "_blank", "noopener"));
   });
 
   // 내용 길이와 무관하게 체감 속도가 일정하도록, 실제 너비(절반)를 재서 애니메이션 시간을 계산한다.

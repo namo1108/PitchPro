@@ -557,9 +557,7 @@ function renderTables(tables, silent, comp) {
     : "";
 
   el.standingsWrap.innerHTML =
-    bulkNotifyBtnHtml(tables) +
-    simToggleHtml +
-    scheduleToggleHtml +
+    `<div class="league-action-row">${bulkNotifyBtnHtml(tables)}${simToggleHtml}${scheduleToggleHtml}</div>` +
     (ruleNote ? `<div class="promotion-rule-note">${ruleNote}</div>` : "") +
     (state.simMode ? renderSimulatorPanel(state.remainingFixtures) + `<div id="sim-tables-output"></div>` : tablesHtml) +
     (state.scheduleOpen ? `<div class="league-schedule-section">${renderFixturesList(state.remainingFixtures)}</div>` : "");
