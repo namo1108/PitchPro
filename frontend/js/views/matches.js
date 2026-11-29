@@ -6,6 +6,7 @@ import {
   crestImg,
   emblemImg,
   formatKickoff,
+  formatMatchDateTime,
   liveMinuteLabel,
   dateWithOffset,
   toISODate,
@@ -126,20 +127,37 @@ let matchesRequestId = 0;
 // 모양으로 손수 끼워 넣어서, 평소 쓰는 경기 카드(크레스트/킥오프 시각/알림 벨)를 그대로 재사용한다 -
 // 팀 id도 실제 구단 id라 즐겨찾기/알림 기능과도 자연스럽게 맞물린다. 결승(12/5, 팀 미정)은 날짜가
 // 와도 상대가 정해지기 전까진 넣지 않는다.
-const KL2_PLAYOFF_DATE_ISO = "2026-12-02";
-const KL2_PLAYOFF_COMPETITION = { code: "KL2", name: "K리그2", emblem: "https://media.api-sports.io/football/leagues/293.png" };
-function kl2PlayoffVirtualMatch(id, utcDate, home, away) {
+const KL2_PLAYOFF_SEMI_DATE_ISO = "2026-12-02";
+const KL2_PLAYOFF_FINAL_DATE_ISO = "2026-12-05";
+const KL2_SEMI_COMPETITION = { code: "KL2", name: "K리그2 준PO", emblem: "https://media.api-sports.io/football/leagues/293.png" };
+const KL2_FINAL_COMPETITION = { code: "KL2", name: "K리그2 PO(결승)", emblem: "https://media.api-sports.io/football/leagues/293.png" };
+// 단판 승부 규정(2026-11-29 요청 - "경기 누르면 경기 규칙 팝업으로") - 이 경기들은 실제 경기 데이터가
+// 없어서(라인업/통계 등) 보통 경기처럼 상세 화면을 열면 텅 비어 보인다. 그 대신 눌렀을 때 규정을
+// 설명하는 팝업을 띄운다(openKl2PlayoffRulePopup).
+const KL2_PLAYOFF_RULE_LINES_SEMI = [
+  "단판 승부(연장전·승부차기 없음)로 치러져요.",
+  "무승부면 정규리그 상위 순위 팀이 승리해요.",
+  "승자는 12월 5일(금) 16:30 결승(PO)에서 맞붙어요.",
+];
+const KL2_PLAYOFF_RULE_LINES_FINAL = [
+  "단판 승부(연장전·승부차기 없음)로 치러지며, 정규리그 상위 순위 팀의 홈구장에서 열려요.",
+  "무승부면 정규리그 상위 순위 팀이 승리해요.",
+  "승자는 K리그1로 승격하고, 패자는 K리그1 12위 팀과 홈·원정 승강 플레이오프를 치러요.",
+];
+
+function kl2PlayoffVirtualMatch(id, utcDate, competition, matchday, ruleLines, home, away) {
   return {
     id,
     utcDate,
     status: "SCHEDULED",
-    matchday: "승격 플레이오프 준PO",
-    competition: KL2_PLAYOFF_COMPETITION,
+    matchday,
+    competition,
     homeTeam: home,
     awayTeam: away,
     score: { fullTime: { home: null, away: null } },
     elapsed: null,
     extraElapsed: null,
+    kl2PlayoffRuleLines: ruleLines,
   };
 }
 // 준PO는 정규리그 최종 순위 3위(홈) vs 6위(원정), 4위(홈) vs 5위(원정) - 홈팀을 앞에 둬서 순위대로
@@ -148,16 +166,56 @@ const KL2_PLAYOFF_SEMIFINAL_MATCHES = [
   kl2PlayoffVirtualMatch(
     "kl2po2026-semi-1",
     "2026-12-02T10:00:00Z", // KST 19:00
+    KL2_SEMI_COMPETITION,
+    "준PO 1경기",
+    KL2_PLAYOFF_RULE_LINES_SEMI,
     { id: "2749", name: "서울이랜드FC", shortName: "서울이랜드FC", crest: "https://media.api-sports.io/football/teams/2749.png" },
     { id: "2752", name: "부산아이파크", shortName: "부산아이파크", crest: "https://media.api-sports.io/football/teams/2752.png" }
   ),
   kl2PlayoffVirtualMatch(
     "kl2po2026-semi-2",
     "2026-12-02T10:00:00Z", // KST 19:00
+    KL2_SEMI_COMPETITION,
+    "준PO 2경기",
+    KL2_PLAYOFF_RULE_LINES_SEMI,
     { id: "2747", name: "대구FC", shortName: "대구FC", crest: "https://media.api-sports.io/football/teams/2747.png" },
     { id: "7087", name: "화성FC", shortName: "화성FC", crest: "/img/emblems/화성.png" }
   ),
 ];
+// 결승 상대는 12/2 준PO 결과가 나와야 정해지니, 그때까지는 "준PO N경기 승자" 자리표시자로 둔다
+// (팀 id가 없어서 즐겨찾기/알림과는 안 엮이지만, 그 전까진 실제 팀이 아니니 당연하다). 실제 진출팀이
+// 정해지면 이 객체를 실제 팀 정보로 바꿔주면 된다.
+const KL2_PLAYOFF_FINAL_MATCH = kl2PlayoffVirtualMatch(
+  "kl2po2026-final",
+  "2026-12-05T07:30:00Z", // KST 16:30
+  KL2_FINAL_COMPETITION,
+  "PO(결승)",
+  KL2_PLAYOFF_RULE_LINES_FINAL,
+  { id: "kl2po2026-slot-1", name: "준PO 1경기 승자", shortName: "준PO1 승자" },
+  { id: "kl2po2026-slot-2", name: "준PO 2경기 승자", shortName: "준PO2 승자" }
+);
+
+function openKl2PlayoffRulePopup(m) {
+  const wrap = document.createElement("div");
+  wrap.className = "points-info-modal";
+  wrap.innerHTML = `
+    <div class="points-info-backdrop"></div>
+    <div class="points-info-card">
+      <div class="points-info-header"><h3>🏆 ${escapeHtml(m.matchday || "K리그2 승격 플레이오프")}</h3></div>
+      <p class="notify-picker-hint">${escapeHtml(m.homeTeam.shortName || m.homeTeam.name)} vs ${escapeHtml(
+    m.awayTeam.shortName || m.awayTeam.name
+  )} · ${escapeHtml(formatMatchDateTime(m.utcDate))}</p>
+      <ul class="kl2-playoff-rule-list">
+        ${(m.kl2PlayoffRuleLines || []).map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
+      </ul>
+      <button type="button" class="career-start-btn" id="kl2-rule-popup-close">닫기</button>
+    </div>
+  `;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.querySelector(".points-info-backdrop").addEventListener("click", close);
+  wrap.querySelector("#kl2-rule-popup-close").addEventListener("click", close);
+}
 
 export async function loadMatches(opts = {}) {
   const requestId = ++matchesRequestId;
@@ -175,7 +233,8 @@ export async function loadMatches(opts = {}) {
     const data = await fetchJSON(`/matches?date=${iso}`);
     if (requestId !== matchesRequestId) return; // 더 최신 요청이 이미 시작됨 - 이 응답은 버린다
     const matches = data.matches || [];
-    if (iso === KL2_PLAYOFF_DATE_ISO) matches.push(...KL2_PLAYOFF_SEMIFINAL_MATCHES);
+    if (iso === KL2_PLAYOFF_SEMI_DATE_ISO) matches.push(...KL2_PLAYOFF_SEMIFINAL_MATCHES);
+    if (iso === KL2_PLAYOFF_FINAL_DATE_ISO) matches.push(KL2_PLAYOFF_FINAL_MATCH);
     state.lastMatches = matches;
     renderMatches(matches);
     renderScoreTicker(matches);
@@ -1135,7 +1194,10 @@ function renderMatchRow(m, opts = {}) {
 
   attachWatchBells(row);
 
-  row.addEventListener("click", () => loadMatchDetail(m.id, m));
+  row.addEventListener("click", () => {
+    if (m.kl2PlayoffRuleLines) openKl2PlayoffRulePopup(m);
+    else loadMatchDetail(m.id, m);
+  });
   return row;
 }
 

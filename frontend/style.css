@@ -6867,6 +6867,19 @@ html[data-toss-app] .career-advance-bar {
   margin: 0 0 14px;
 }
 
+/* K리그2 승격 플레이오프 경기 규칙 팝업(2026-11-29) - points-info-card를 그대로 재사용. */
+.kl2-playoff-rule-list {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.kl2-playoff-rule-list li {
+  margin-bottom: 6px;
+}
+
 .notify-picker-list {
   display: flex;
   flex-direction: column;
