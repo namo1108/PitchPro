@@ -174,20 +174,26 @@ function tickerItemsFromMatches(matches) {
       items.push({ priority: 0, matchId: m.id, competition: m.competition, text: `🔴 ${liveLabel} · ${scoreLine}` });
     }
   }
-  // 진행 중인 경기를 종료된 경기보다 앞에 둔다 - 너무 길어지지 않게 최근 20개만.
-  return items.sort((a, b) => a.priority - b.priority).slice(0, 20);
+  // 진행 중인 경기를 종료된 경기보다 앞에 둔다 - 너무 길어지면 한 바퀴 도는 데 오래 걸려서(뉴스
+  // 묶음과 합쳐 전체 길이를 생각해야 함, 2026-11-29) 12개로 제한한다.
+  return items.sort((a, b) => a.priority - b.priority).slice(0, 12);
 }
 
 // 배너에 경기 결과뿐 아니라 실제 뉴스 기사도 보여달라는 요청(2026-11-29) - /news는 이미 리그별로
 // 분류돼 있으니(newsClassifier.js/newsLlmClassifier.js) 그 라벨+엠블럼을 그대로 쓴다. 분류가 안 된
 // 기사도 아예 빼지 않고 보여준다(엠블럼 없이 제목만) - 기사 자체가 안 보이는 것보다는 낫다.
+//
+// 뉴스 제목은 길고(최대 15개) 경기결과는 뒤에 이어 붙는 구조라, 긴 제목 15개가 다 지나가야 경기결과
+// 묶음이 화면에 들어와서 "경기결과는 안 나오는 것 같다"는 제보를 받았다(2026-11-29) - 개수를
+// 6개로 줄이고 제목도 짧게 잘라서, 한 바퀴 안에 두 묶음이 금방 다 보이게 한다.
+const NEWS_TICKER_TITLE_MAX_CHARS = 42;
 async function newsTickerItems() {
   try {
     const data = await fetchJSON("/news");
-    return (data.items || []).slice(0, 15).map((n) => ({
+    return (data.items || []).slice(0, 6).map((n) => ({
       link: n.link,
       competition: n.leagueEmblem ? { emblem: n.leagueEmblem, name: n.leagueLabel } : null,
-      text: n.title,
+      text: n.title.length > NEWS_TICKER_TITLE_MAX_CHARS ? `${n.title.slice(0, NEWS_TICKER_TITLE_MAX_CHARS)}…` : n.title,
     }));
   } catch {
     return [];
