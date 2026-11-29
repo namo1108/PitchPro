@@ -151,21 +151,31 @@ export async function loadMatches(opts = {}) {
 // 경기 탭 하단 골/결과 소식 배너(2026-11-28 요청 - "리그별 주요 뉴스나 골 소식을 경기일정 하단에
 // 배너로"). 각 경기 객체에 이미 실려오는 m.competition(code/name/emblem)을 그대로 써서 어느 대회
 // 소속인지 엠블럼으로 보여준다(2026-11-29 요청 - "각 리그에 맞는 엠블럼 넣어서 구분").
+//
+// 처음엔 m.goalEvents(득점자 이름)를 쓰려고 했는데, /matches?date= 목록 응답엔 그 필드 자체가
+// 없다(득점자/카드 이벤트는 경기 "상세" 조회(matchDetail.js)에서만 별도로 받아온다 - 목록은 KV에
+// 캐싱된 기본 경기 정보만 돌려준다, src/routes/matches.js 참고) - 그래서 "경기결과가 안 나온다"는
+// 제보(2026-11-29)를 받고서야 이 루프가 항상 빈 배열만 돌고 있었단 걸 확인했다. 득점자 없이도
+// 실제로 있는 데이터(진행 중/종료 스코어)만으로 보여주게 고쳤다 - 진행 중인 경기도 포함해서
+// 라이브 스코어 티커 역할도 겸한다.
 function tickerItemsFromMatches(matches) {
   const items = [];
   for (const m of matches) {
     const home = m.homeTeam.shortName || m.homeTeam.name;
     const away = m.awayTeam.shortName || m.awayTeam.name;
-    const scoreLine = `${home} ${m.score.fullTime.home ?? 0}-${m.score.fullTime.away ?? 0} ${away}`;
-    for (const g of m.goalEvents || []) {
-      items.push({ minute: eventMinute(g), matchId: m.id, competition: m.competition, text: `${g.scorer || "득점"} ${g.minute}' · ${scoreLine}` });
-    }
+    const h = m.score.fullTime.home;
+    const a = m.score.fullTime.away;
+    if (h == null || a == null) continue; // 아직 킥오프 전이라 스코어 자체가 없음
+    const scoreLine = `${home} ${h}-${a} ${away}`;
     if (m.status === "FINISHED") {
-      items.push({ minute: 999, matchId: m.id, competition: m.competition, text: `경기 종료 · ${scoreLine}` });
+      items.push({ priority: 1, matchId: m.id, competition: m.competition, text: `경기 종료 · ${scoreLine}` });
+    } else if (LIVE_STATUSES.has(m.status)) {
+      const liveLabel = liveMinuteLabel(m.status, getDisplayElapsed(m.id, m.elapsed, m.extraElapsed), m.extraElapsed);
+      items.push({ priority: 0, matchId: m.id, competition: m.competition, text: `🔴 ${liveLabel} · ${scoreLine}` });
     }
   }
-  // 최근 골/결과가 앞쪽에 오도록 분 역순 정렬 - 너무 길어지지 않게 최근 20개만.
-  return items.sort((a, b) => b.minute - a.minute).slice(0, 20);
+  // 진행 중인 경기를 종료된 경기보다 앞에 둔다 - 너무 길어지지 않게 최근 20개만.
+  return items.sort((a, b) => a.priority - b.priority).slice(0, 20);
 }
 
 // 배너에 경기 결과뿐 아니라 실제 뉴스 기사도 보여달라는 요청(2026-11-29) - /news는 이미 리그별로

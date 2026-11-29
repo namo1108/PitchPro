@@ -821,9 +821,11 @@ html[data-toss-app] .content {
   margin: 0 auto;
   z-index: 15;
   overflow: hidden;
-  background: linear-gradient(90deg, rgba(10, 20, 16, 0.95), rgba(13, 28, 21, 0.95));
-  border-top: 1px solid var(--border);
-  box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.3);
+  /* 초록색으로 해달라는 요청(2026-11-29) - 앱 브랜드 그린(--accent)을 진한 배경에 섞어서, 글자는
+     여전히 잘 읽히면서도 테두리/배경 둘 다 눈에 띄게 초록빛이 돌게 한다. */
+  background: linear-gradient(90deg, rgba(36, 229, 131, 0.22), rgba(10, 20, 16, 0.95) 55%, rgba(36, 229, 131, 0.16));
+  border-top: 1px solid var(--accent);
+  box-shadow: 0 -6px 16px rgba(36, 229, 131, 0.18);
   padding: 9px 0;
 }
 
