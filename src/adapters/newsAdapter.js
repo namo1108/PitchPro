@@ -16,6 +16,16 @@ function extractDongaImage(description) {
   return match ? match[1] : null;
 }
 
+// 풋볼리스트는 <pubDate>를 "2026-12-06 01:58:13"처럼 타임존 표기 없이 준다(실제로는 KST) - 다른
+// 피드처럼 표준 RFC822/UTC 표기가 아니라서, 타임존 정보 없는 Date 문자열을 그대로 두면 Workers
+// 런타임(UTC)이 이걸 UTC로 오해해 실제보다 9시간 늦은 기사로 취급하고, refreshNews.js가 최신순
+// 40개를 자를 때 정작 방금 나온 기사가 밀려날 수 있다 - "+09:00"을 명시해서 고친다.
+function normalizePubDate(rawPubDate, source) {
+  if (source !== "footballist" || typeof rawPubDate !== "string") return rawPubDate;
+  const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(rawPubDate);
+  return m ? `${m[1]}T${m[2]}+09:00` : rawPubDate;
+}
+
 export function normalizeNewsItem({ item: raw, source }) {
   const rawDescription = typeof raw.description === "string" ? raw.description : raw.description?.["#text"] || "";
   const image = source === "bbc" ? extractBbcImage(raw) : extractDongaImage(rawDescription);
@@ -23,7 +33,7 @@ export function normalizeNewsItem({ item: raw, source }) {
     title: typeof raw.title === "string" ? raw.title : raw.title?.["#text"] || "",
     link: typeof raw.link === "string" ? raw.link : raw.link?.["#text"] || "",
     // 스포츠경향(khan)은 <pubDate> 없이 Dublin Core의 <dc:date>만 준다.
-    pubDate: raw.pubDate || raw["dc:date"] || null,
+    pubDate: normalizePubDate(raw.pubDate || raw["dc:date"] || null, source),
     description: stripHtml(rawDescription),
     image,
     source: source || "bbc",

@@ -5,11 +5,18 @@ const parser = new XMLParser({ ignoreAttributes: false });
 // 해외 소식은 BBC(영문), 국내는 이적/영입 보도가 빠른 스포츠동아 + 포털(네이버 등)에도 함께 실리는
 // 스포츠경향 축구 섹션을 같이 쓴다. 사용자 다수가 국내(한국어) 독자라 국내 영입 기사가 뉴스 탭에
 // 바로 보이는 게 중요하다.
+//
+// 더쿠/에펨코리아/다모앙 커뮤니티 루머 게시판을 뉴스에 반영해달라는 요청(2026-12-06)이 있었으나,
+// 세 사이트 모두 robots.txt에서 ClaudeBot/anthropic-ai를 이름으로 지목해 전면 차단하고 있어
+// 자동 스크래핑은 만들지 않기로 했다(출처 없는 루머 위주라 내용 신뢰도 면에서도 적합하지 않음).
+// 대신 축구 전문 매체 풋볼리스트(자체 도메인 RSS, robots.txt 제약 없음, K리그/해외축구 이적 기사를
+// 빠르게 다룸)를 추가해서 같은 니즈(빠른 이적/영입 소식)를 정당한 경로로 보강한다.
 export const NEWS_FEEDS = [
   { source: "bbc", url: "https://feeds.bbci.co.uk/sport/football/rss.xml" },
   // https(TLS)가 아니라 http로만 응답하는 피드라 그대로 http로 요청한다.
   { source: "donga", url: "http://rss.donga.com/sportsdonga/soccer.xml" },
   { source: "khan", url: "https://sports.khan.co.kr/rss/soccer" },
+  { source: "footballist", url: "https://www.footballist.co.kr/rss/allArticle.xml" },
 ];
 
 export async function fetchNewsFeed(feedUrl) {
