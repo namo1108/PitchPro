@@ -3,13 +3,7 @@ import { KV_KEYS, NOTIFICATION_TYPES } from "../lib/config.js";
 import { getAuthedUser } from "../lib/auth.js";
 import { sendPushToUsername } from "../lib/push.js";
 import { sendTossPushToUsername } from "../lib/tossPush.js";
-import {
-  addToUsernameIndex,
-  removeFromUsernameIndex,
-  loadSubscriptions,
-  sendToSubscriber,
-  cleanupDeadSubscription,
-} from "../lib/subscriptions.js";
+import { addToUsernameIndex, removeFromUsernameIndex, broadcastPush } from "../lib/subscriptions.js";
 
 async function hashEndpoint(endpoint) {
   const data = new TextEncoder().encode(endpoint);
@@ -223,24 +217,6 @@ export async function handleBroadcastPush(request, env) {
     ...(body.link ? { link: body.link } : {}),
   };
 
-  const subscriptions = await loadSubscriptions(env);
-  let sent = 0;
-  let skipped = 0;
-  for (const sub of subscriptions) {
-    try {
-      const res = await sendToSubscriber(env, sub, payload);
-      if (res == null) {
-        skipped++; // 이 알림 종류를 설정에서 꺼둔 구독자
-        continue;
-      }
-      if (res.status === 404 || res.status === 410) {
-        await cleanupDeadSubscription(env, sub);
-        continue;
-      }
-      if (res.status < 400) sent++;
-    } catch (err) {
-      console.error(`broadcast push failed (${sub.key}):`, err);
-    }
-  }
-  return json({ status: "ok", totalSubscribers: subscriptions.length, sent, skipped });
+  const result = await broadcastPush(env, payload);
+  return json({ status: "ok", ...result });
 }

@@ -118,3 +118,29 @@ export async function cleanupDeadSubscription(env, sub) {
     console.error("dead subscription cleanup failed:", err);
   }
 }
+
+// 특정 계정이 아니라 지금 구독 중인 전체 사용자에게 보내는 공지성 발송 - 관리자 수동 발송
+// (routes/push.js handleBroadcastPush)과 속보 자동 발송(scheduled/refreshNews.js)이 같은 로직을
+// 쓰도록 여기로 뺐다. 타입별 on/off(설정 탭)는 sendToSubscriber가 그대로 지켜준다.
+export async function broadcastPush(env, payload) {
+  const subscriptions = await loadSubscriptions(env);
+  let sent = 0;
+  let skipped = 0;
+  for (const sub of subscriptions) {
+    try {
+      const res = await sendToSubscriber(env, sub, payload);
+      if (res == null) {
+        skipped++; // 이 알림 종류를 설정에서 꺼둔 구독자
+        continue;
+      }
+      if (res.status === 404 || res.status === 410) {
+        await cleanupDeadSubscription(env, sub);
+        continue;
+      }
+      if (res.status < 400) sent++;
+    } catch (err) {
+      console.error(`broadcast push failed (${sub.key}):`, err);
+    }
+  }
+  return { totalSubscribers: subscriptions.length, sent, skipped };
+}

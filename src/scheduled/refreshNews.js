@@ -6,6 +6,7 @@ import { buildNewsClassifier, leagueCodeOptions } from "../lib/newsClassifier.js
 import { classifyNewsWithLlm } from "../lib/newsLlmClassifier.js";
 import { summarizeBreakingNewsWithLlm } from "../lib/newsBreakingSummary.js";
 import { filterFootballTopicWithLlm } from "../lib/newsTopicFilter.js";
+import { broadcastPush } from "../lib/subscriptions.js";
 
 // BBC 피드 자체가 같은 기사를 카테고리 중복 등의 이유로 두 번씩 내려줄 때가 있어(link 기준 실제 확인됨),
 // 링크 기준으로 한 번만 남긴다 - 안 그러면 목록에 똑같은 카드가 겹쳐 보인다.
@@ -77,7 +78,13 @@ const MAX_STORED_BREAKING_ITEMS = 20;
 async function updateBreakingNewsStore(env, freshItems) {
   const prev = (await getJSON(env, KV_KEYS.breakingNews))?.items || [];
   const byLink = new Map(prev.map((n) => [n.link, n]));
-  for (const n of freshItems) byLink.set(n.link, n); // 요약이 새로 붙은 버전으로 덮어쓴다
+  for (const n of freshItems) {
+    // broadcasted는 "이미 전체 발송했는지" 표시라 여기서 덮어쓰면 안 된다 - 소스 피드에 이 기사가
+    // 몇 사이클째 계속 보이는 동안(흔함, besteleven 등은 같은 기사가 한동안 latest 목록에 남아있다)
+    // 매번 "아직 안 보냄"으로 되돌아가서 똑같은 속보가 몇 분마다 반복 발송될 뻔했다.
+    const existing = byLink.get(n.link);
+    byLink.set(n.link, { ...n, broadcasted: existing?.broadcasted || false });
+  }
 
   // 처음 감지됐을 때 LLM 요약 호출이 실패하면 summary가 null로 박히는데, 소스 피드가 다른 기사로
   // 금방 채워져서(K리그 시상식 사례처럼) 그 기사가 freshItems에 다시는 안 걸릴 수 있다 - 그러면
@@ -88,7 +95,7 @@ async function updateBreakingNewsStore(env, freshItems) {
     const retried = await summarizeBreakingNewsWithLlm(env, needsSummary).catch(() => null);
     needsSummary.forEach((n, i) => {
       const summary = retried?.[i];
-      if (summary) byLink.set(n.link, { ...n, breakingSummary: summary });
+      if (summary) byLink.set(n.link, { ...byLink.get(n.link), breakingSummary: summary });
     });
   }
 
@@ -97,8 +104,16 @@ async function updateBreakingNewsStore(env, freshItems) {
     .filter((n) => now - new Date(n.pubDate || 0).getTime() < BREAKING_RETENTION_MS)
     .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
     .slice(0, MAX_STORED_BREAKING_ITEMS);
-  await putJSON(env, KV_KEYS.breakingNews, { items: merged });
-  return merged;
+
+  // 전체 발송 전인 것만 모으고, 저장 전에 바로 broadcasted:true로 바꿔서 persist한다 - 발송 자체는
+  // 호출부(refreshNews)가 이 목록을 들고 비동기로 하지만, 상태는 먼저 "보냈음"으로 확정해둬야
+  // 다음 새로고침 사이클과 겹쳐도 중복 발송이 안 생긴다.
+  const toBroadcast = merged.filter((n) => !n.broadcasted);
+  const toBroadcastLinks = new Set(toBroadcast.map((n) => n.link));
+  const finalItems = merged.map((n) => (toBroadcastLinks.has(n.link) ? { ...n, broadcasted: true } : n));
+
+  await putJSON(env, KV_KEYS.breakingNews, { items: finalItems });
+  return { items: finalItems, newlyDetected: toBroadcast };
 }
 
 export async function refreshNews(env) {
@@ -130,8 +145,25 @@ export async function refreshNews(env) {
     isBreakingNews: true,
     breakingSummary: breakingSummaries?.[i] || null,
   }));
-  const persistedBreaking = await updateBreakingNewsStore(env, breakingWithSummary);
+  const { items: persistedBreaking, newlyDetected } = await updateBreakingNewsStore(env, breakingWithSummary);
   const summaryByLink = new Map(breakingWithSummary.map((n) => [n.link, n.breakingSummary]));
+
+  // "중요한 소식은 이제부터 전체 사용자에게 강제로 쏴달라"는 요청(2026-12-07) - 매 새로고침마다
+  // 재처리되는 전체 목록이 아니라 이번에 새로 처음 감지된 것만 보낸다(newlyDetected 참고). 한 건
+  // 실패해도 나머지 속보 처리/뉴스 갱신 자체는 계속돼야 하니 개별로 try/catch한다. 설정 탭에서
+  // "속보/단독" 알림을 꺼둔 사용자에게는 broadcastPush가 알아서 안 보낸다.
+  for (const item of newlyDetected) {
+    try {
+      await broadcastPush(env, {
+        type: "breaking",
+        title: "🚨 속보",
+        body: item.breakingSummary || item.title,
+        link: item.link,
+      });
+    } catch (err) {
+      console.error("auto breaking news broadcast failed:", err);
+    }
+  }
 
   const deduped = capPhotoCaptions(dedupeByLink(allNormalized.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)))).slice(
     0,
