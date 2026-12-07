@@ -51,17 +51,32 @@ function closeActive(item) {
   showNext();
 }
 
+function breakingTag(title) {
+  if (/^\[속보\]/.test(title)) return "속보";
+  if (/^\[단독\]/.test(title)) return "단독";
+  return "속보"; // 판결/징계급 무거운 [오피셜] 기반 속보도 배지는 "속보"로 통일
+}
+
+// 영어 원문(BBC 등)이거나 건조한 제목이라도 바로 읽히게, 서버(refreshNews.js)가 미리 붙여둔
+// 한국어 2~3문장 요약(번역 겸)이 있으면 그걸 메인으로 보여주고, 원제목은 참고용으로 작게 덧붙인다
+// ("판결문내용 영문 같은거는 한글로 번역해서... 보기 편하게" 요청, 2026-12-07). 요약이 없으면
+// (LLM 실패/비용 절약 등) 예전처럼 원제목만 보여준다.
 function buildPopup(item) {
   const el = document.createElement("div");
   el.className = "breaking-news-popup";
-  const tag = /^\[속보\]/.test(item.title) ? "속보" : "단독";
+  const tag = breakingTag(item.title);
   const emblem = item.leagueEmblem
     ? emblemImg({ emblem: item.leagueEmblem, name: item.leagueLabel }, "breaking-news-emblem")
     : "";
+  const bodyHtml = item.breakingSummary
+    ? `<span class="breaking-news-title">${escapeHtml(item.breakingSummary)}</span><span class="breaking-news-original">${escapeHtml(
+        item.title
+      )}</span>`
+    : `<span class="breaking-news-title">${escapeHtml(item.title)}</span>`;
   el.innerHTML = `
     <span class="breaking-news-tag">${tag}</span>
     ${emblem}
-    <span class="breaking-news-title">${escapeHtml(item.title)}</span>
+    <span class="breaking-news-body">${bodyHtml}</span>
     <button type="button" class="breaking-news-close" aria-label="닫기">✕</button>
   `;
 

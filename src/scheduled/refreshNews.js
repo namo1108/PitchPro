@@ -4,6 +4,7 @@ import { putJSON } from "../lib/kv.js";
 import { KV_KEYS, findCompetition } from "../lib/config.js";
 import { buildNewsClassifier, leagueCodeOptions } from "../lib/newsClassifier.js";
 import { classifyNewsWithLlm } from "../lib/newsLlmClassifier.js";
+import { summarizeBreakingNewsWithLlm } from "../lib/newsBreakingSummary.js";
 
 // BBC 피드 자체가 같은 기사를 카테고리 중복 등의 이유로 두 번씩 내려줄 때가 있어(link 기준 실제 확인됨),
 // 링크 기준으로 한 번만 남긴다 - 안 그러면 목록에 똑같은 카드가 겹쳐 보인다.
@@ -49,12 +50,18 @@ function isTransferNews(title) {
 }
 
 // "브레이킹뉴스/단독처럼 엄청엄청 중요한 건 팝업으로 띄워달라"는 요청(2026-12-07) - 국내 스포츠
-// 매체들이 관례적으로 제목 맨 앞에 붙이는 "[속보]"/"[단독]" 태그만 신호로 쓴다. 본문 중간에 "단독"이
-// 들어간 일반 기사까지 잡으면("A매치를 단독으로 치렀다" 등) 오탐이 너무 많아지니 제목 맨 앞 태그만
-// 본다 - transfer 키워드 때 겪은 것과 같은 이유로 보수적으로 간다.
-const BREAKING_NEWS_TITLE = /^\[(속보|단독)\]/;
+// 매체들이 관례적으로 제목 맨 앞에 붙이는 "[속보]"/"[단독]" 태그를 기본 신호로 쓴다. 본문 중간에
+// "단독"이 들어간 일반 기사까지 잡으면("A매치를 단독으로 치렀다" 등) 오탐이 너무 많아지니 제목 맨
+// 앞 태그만 본다 - transfer 키워드 때 겪은 것과 같은 이유로 보수적으로 간다.
+const BREAKING_NEWS_TAG = /^\[(속보|단독)\]/;
+// "오피셜이어도 이런 건 속보지"(2026-12-07, 맨시티 판결문 공개 기사 사례) - 모든 [오피셜]을 다
+// 속보로 보면 이적 성사/시상식 같은 흔한 오피셜까지 전부 팝업으로 떠서 오히려 성가셔진다. 판결/징계
+// 처럼 실제로 무겁고 파급력 있는 사안일 때만 [오피셜] 태그에 추가로 반응한다.
+const BREAKING_OFFICIAL_PREFIX = /^\[오피셜\]/;
+const BREAKING_OFFICIAL_KEYWORDS = /판결|결정문|징계|제재|강등|몰수패|실격|기소|소송|승부조작|자격정지|퇴출|해체/;
 function isBreakingNews(title) {
-  return BREAKING_NEWS_TITLE.test(title);
+  if (BREAKING_NEWS_TAG.test(title)) return true;
+  return BREAKING_OFFICIAL_PREFIX.test(title) && BREAKING_OFFICIAL_KEYWORDS.test(title);
 }
 
 export async function refreshNews(env) {
@@ -74,13 +81,31 @@ export async function refreshNews(env) {
   const llmCodes = await classifyNewsWithLlm(env, deduped).catch(() => null);
   const labelByCode = Object.fromEntries(leagueCodeOptions().map((o) => [o.code, o.label]));
 
+  // 속보/단독(또는 무거운 오피셜) 기사만 따로 추려서, 영어 원문이거나 건조한 제목이라도 한국어
+  // 2~3문장 요약(번역 겸)을 붙여둔다 - "판결문내용 영문 같은거는 한글로 번역해서... 보기 편하게"
+  // 요청(2026-12-07). 평소엔 하루 몇 건 안 되니 매 새로고침마다 호출해도 부담이 적다.
+  const breakingItems = deduped.filter((n) => isBreakingNews(n.title));
+  const breakingSummaries = await summarizeBreakingNewsWithLlm(env, breakingItems).catch(() => null);
+  const summaryByLink = new Map();
+  if (breakingSummaries) {
+    breakingItems.forEach((n, i) => summaryByLink.set(n.link, breakingSummaries[i]));
+  }
+
   // 리그 엠블럼(2026-11-29 요청 - "각 리그에 맞는 엠블럼 넣어서 구분") - config.js COMPETITIONS에
   // 이미 있는 실제 엠블럼 URL을 코드로 바로 찾아 붙인다(새로 만든 이미지 아님).
   const news = deduped.map((n, i) => {
     const llmCode = llmCodes?.[i];
     const classified = llmCode && labelByCode[llmCode] ? { leagueCode: llmCode, leagueLabel: labelByCode[llmCode] } : classify(`${n.title} ${n.description}`);
     const leagueEmblem = classified?.leagueCode ? findCompetition(classified.leagueCode)?.emblem || null : null;
-    return { ...n, ...classified, leagueEmblem, isTransferNews: isTransferNews(n.title), isBreakingNews: isBreakingNews(n.title) };
+    const breaking = isBreakingNews(n.title);
+    return {
+      ...n,
+      ...classified,
+      leagueEmblem,
+      isTransferNews: isTransferNews(n.title),
+      isBreakingNews: breaking,
+      breakingSummary: breaking ? summaryByLink.get(n.link) || null : null,
+    };
   });
 
   if (news.length > 0) {
