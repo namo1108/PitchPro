@@ -975,21 +975,40 @@ function renderMatches(matches) {
     // 접었다 펼 수 있게 나눴다(둘 다 같은 영역이면 "순위 보기"와 "접기"가 서로 충돌함). 알림 종
     // 버튼도 같은 이유로 따로 뗀다 - 누르면 이 대회에서 오늘 뛰는 팀들 중 원하는 팀만 골라 알림을
     // 켤 수 있다(2026-11-24 요청 - 리그 전체를 통째로 구독시키지 말고 고를 수 있게 해달라는 피드백).
-    header.innerHTML = `<span class="competition-header-link">${emblemImg(group.info, "competition-emblem")}<span class="competition-header-name">${group.info.name}</span></span><span class="competition-header-count">${group.matches.length}</span><button type="button" class="competition-header-notify-btn" aria-label="알림 설정">🔔</button><span class="competition-header-arrow">▾</span>`;
+    // 벨 아이콘을 항상 🔔(켜짐처럼 보이는 색)로 고정해두면, 정작 이 리그 경기들의 알림이 다 꺼져
+    // 있어도 "리그는 켜져있는데 경기는 안 켜져있다"처럼 보여 혼란을 준다(2026-12-07 제보, 스크린샷로
+    // 확인). 실제로 이 리그 경기 중 하나라도(개별 지정 또는 즐겨찾기 팀 경기로) 알림이 켜져있을
+    // 때만 🔔로, 하나도 없으면 다른 경기 행과 똑같이 🔕로 보여준다.
+    const groupHasActiveNotify = group.matches.some(
+      (m) => isWatched(m.id) || isFavorite(m.homeTeam.id) || isFavorite(m.awayTeam.id)
+    );
+    header.innerHTML = `<span class="competition-header-link">${emblemImg(group.info, "competition-emblem")}<span class="competition-header-name">${group.info.name}</span></span><span class="competition-header-count">${group.matches.length}</span><button type="button" class="competition-header-notify-btn${groupHasActiveNotify ? " active" : ""}" aria-label="알림 설정">${groupHasActiveNotify ? "🔔" : "🔕"}</button><span class="competition-header-arrow">▾</span>`;
     groupEl.appendChild(header);
+
+    // 개별 행 벨을 누르거나 picker 모달에서 체크를 바꿀 때마다 호출돼서, 헤더 아이콘을 그 즉시
+    // 최신 상태로 다시 그린다(새로고침 없이도 리그 헤더와 경기 행이 항상 같은 걸 보여주게).
+    const refreshGroupNotifyBtn = () => {
+      const btn = header.querySelector(".competition-header-notify-btn");
+      if (!btn) return;
+      const active = group.matches.some(
+        (m) => isWatched(m.id) || isFavorite(m.homeTeam.id) || isFavorite(m.awayTeam.id)
+      );
+      btn.classList.toggle("active", active);
+      btn.textContent = active ? "🔔" : "🔕";
+    };
 
     const body = document.createElement("div");
     body.className = "competition-body";
     group.matches
       .sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate))
-      .forEach((m) => body.appendChild(renderMatchRow(m)));
+      .forEach((m) => body.appendChild(renderMatchRow(m, { onToggle: refreshGroupNotifyBtn })));
     groupEl.appendChild(body);
 
     header.querySelector(".competition-header-link").addEventListener("click", () => openLeagueStandings(group.info.code));
 
     header.querySelector(".competition-header-notify-btn").addEventListener("click", (e) => {
       e.stopPropagation();
-      openNotifyMatchesPicker(group.info.name, group.matches);
+      openNotifyMatchesPicker(group.info.name, group.matches, refreshGroupNotifyBtn);
     });
 
     // 화살표를 눌러서 그 안의 경기 목록을 접었다 펼 수 있게(리그 많은 날 스크롤 부담을 줄임).
@@ -1088,7 +1107,10 @@ function watchBellHtml(m) {
   return `<button class="watch-bell ${active ? "active" : ""}" data-watch-id="${m.id}" aria-label="경기 알림 설정" title="경기 알림 설정">${active ? "🔔" : "🔕"}</button>`;
 }
 
-function attachWatchBells(root) {
+// onToggle: 이 벨의 켜짐/꺼짐이 바뀔 때마다 호출된다(선택) - 대회 헤더의 🔔/🔕 아이콘이 그 대회
+// 경기들 중 하나라도 켜져있는지를 보여주는데, 행 단위로 벨을 눌러도 그 자리에서 헤더까지 같이
+// 갱신되게 하려고 추가했다(2026-12-07).
+function attachWatchBells(root, onToggle) {
   root.querySelectorAll("[data-watch-id]").forEach((bellEl) => {
     bellEl.addEventListener("click", async (e) => {
       e.stopPropagation();
@@ -1102,12 +1124,14 @@ function attachWatchBells(root) {
         bellEl.classList.remove("active", "team-watched");
         bellEl.textContent = "🔕";
         bellEl.title = "경기 알림 설정";
+        onToggle?.();
         return;
       }
       const matchId = bellEl.dataset.watchId;
       const nowWatched = toggleWatch(matchId);
       bellEl.classList.toggle("active", nowWatched);
       bellEl.textContent = nowWatched ? "🔔" : "🔕";
+      onToggle?.();
 
       // setMatchWatch 내부에서 네트워크 에러 등으로 예외가 던져져도(예: 오프라인) 벨 상태는 반드시
       // 되돌려야 한다 - 그냥 await만 하면 못 잡은 예외가 벨을 "켜짐" 상태로 어긋난 채 남겨둔다.
@@ -1116,6 +1140,7 @@ function attachWatchBells(root) {
         const reverted = toggleWatch(matchId);
         bellEl.classList.toggle("active", reverted);
         bellEl.textContent = reverted ? "🔔" : "🔕";
+        onToggle?.();
         alert("알림을 받으려면 브라우저 알림 권한이 필요합니다.");
       }
     });
@@ -1270,7 +1295,7 @@ function renderMatchRow(m, opts = {}) {
     ${goalSummaryHtml(m)}
   `;
 
-  attachWatchBells(row);
+  attachWatchBells(row, opts.onToggle);
 
   row.addEventListener("click", () => {
     if (m.kl2PlayoffRuleLines) openKl2PlayoffRulePopup(m);

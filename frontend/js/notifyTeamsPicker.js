@@ -15,7 +15,10 @@ import { isWatched, toggleWatch } from "./watchlist.js";
 import { setMatchWatch } from "./push.js";
 
 // matches: [{id, homeTeam, awayTeam}, ...] (오늘 이 대회에서 열리는 경기 목록)
-export function openNotifyMatchesPicker(title, matches) {
+// onChange: 체크 상태가 바뀔 때마다 호출된다(선택) - 이 모달을 띄운 쪽(대회 헤더의 🔔/🔕 아이콘 등)이
+// 그 자리에서 최신 상태로 다시 그릴 수 있게 알려주는 용도(2026-12-07 - 리그 헤더 벨이 실제로는 꺼진
+// 경기뿐인데도 항상 켜진 것처럼 보이던 문제를 고치면서 추가).
+export function openNotifyMatchesPicker(title, matches, onChange) {
   if (!matches.length) {
     alert("오늘 열리는 경기가 없어요.");
     return;
@@ -60,6 +63,7 @@ export function openNotifyMatchesPicker(title, matches) {
       const matchId = input.dataset.notifyMatchId;
       const nowWatched = toggleWatch(matchId);
       input.checked = nowWatched;
+      onChange?.();
 
       // setMatchWatch 내부 네트워크 에러 등으로 예외가 던져져도 체크박스 상태는 반드시 되돌려야
       // 한다(경기 목록의 개별 벨과 동일한 복구 로직).
@@ -67,6 +71,7 @@ export function openNotifyMatchesPicker(title, matches) {
       if (!ok) {
         const reverted = toggleWatch(matchId);
         input.checked = reverted;
+        onChange?.();
         alert("알림을 받으려면 브라우저 알림 권한이 필요합니다.");
       }
     });
