@@ -1,0 +1,73 @@
+// 인터풋볼(interfootball.co.kr)은 이름과 달리 "전체기사" 피드에 야구/테니스/격투기/연예(아이돌)
+// 기사도 섞여 온다(2026-12-07, "스포츠니어스 같은 곳 서칭해줘" 요청으로 추가 소스를 찾다 발견).
+// 풋볼리스트/베스트일레븐/스포츠니어스처럼 축구 전용 매체가 아니라 이 소스만 걸러낼 필요가 있다.
+// 축구 기사도 고유명사(팀/선수 이름) 위주라("맨유", "이강인", "호날두" 등) 키워드 매칭으로는
+// 정확도가 너무 낮다(직접 테스트해보니 정상 축구 기사까지 오탐으로 걸러짐) - newsLlmClassifier.js와
+// 같은 패턴으로 LLM에게 "이게 축구 기사 맞냐"만 배치로 물어본다. 호출 실패 시 null을 돌려주고,
+// 호출부(refreshNews.js)가 "판단 불가 = 일단 통과"로 처리하게 한다 - 이 필터 하나 때문에 멀쩡한
+// 축구 기사까지 통째로 사라지는 것보다는, 가끔 엉뚱한 기사 하나 섞이는 게 낫다.
+const MODEL = "claude-haiku-5-5";
+
+function buildPrompt(items) {
+  const list = items.map((n, i) => `${i}. ${n.title}`).join("\n");
+  return (
+    `다음은 한 스포츠 매체의 기사 제목 목록이다. 각 기사가 축구(국가대표/클럽/이적 등 축구 관련) ` +
+    `기사면 true, 야구/테니스/격투기/연예(아이돌 등)처럼 축구가 아니면 false를 매겨라.\n\n` +
+    `기사 목록:\n${list}\n\n` +
+    `반드시 아래 JSON 배열 형식으로만 답하라. 설명이나 다른 텍스트는 절대 넣지 마라. 기사 전부를 ` +
+    `빠짐없이, 받은 순서 그대로 포함해라.\n` +
+    `[{"i":0,"isFootball":true},{"i":1,"isFootball":false}]`
+  );
+}
+
+function parseResponse(text, count) {
+  const match = text.match(/\[[\s\S]*\]/);
+  if (!match) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(match[0]);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+
+  const byIndex = new Map();
+  for (const entry of parsed) {
+    if (entry && typeof entry.i === "number" && typeof entry.isFootball === "boolean") byIndex.set(entry.i, entry.isFootball);
+  }
+  const result = [];
+  for (let i = 0; i < count; i++) result.push(byIndex.has(i) ? byIndex.get(i) : null); // null = 판단 불가(통과)
+  return result;
+}
+
+// items: 판정할 아이템 배열({title}). 반환값은 items와 같은 길이의 boolean(또는 null=판단불가)
+// 배열이거나, 전체 실패 시 null.
+export async function filterFootballTopicWithLlm(env, items) {
+  if (!env.ANTHROPIC_API_KEY || !items.length) return null;
+
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": env.ANTHROPIC_API_KEY,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 1500,
+        messages: [{ role: "user", content: buildPrompt(items) }],
+      }),
+    });
+    if (!res.ok) {
+      console.error("football topic filter LLM failed:", res.status, await res.text().catch(() => ""));
+      return null;
+    }
+    const data = await res.json();
+    const text = (data.content || []).map((c) => c.text || "").join("");
+    return parseResponse(text, items.length);
+  } catch (err) {
+    console.error("football topic filter LLM error:", err);
+    return null;
+  }
+}

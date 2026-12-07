@@ -1,10 +1,11 @@
 import { fetchAllNewsFeeds } from "../sources/newsRss.js";
 import { normalizeNewsItem } from "../adapters/newsAdapter.js";
-import { putJSON } from "../lib/kv.js";
+import { getJSON, putJSON } from "../lib/kv.js";
 import { KV_KEYS, findCompetition } from "../lib/config.js";
 import { buildNewsClassifier, leagueCodeOptions } from "../lib/newsClassifier.js";
 import { classifyNewsWithLlm } from "../lib/newsLlmClassifier.js";
 import { summarizeBreakingNewsWithLlm } from "../lib/newsBreakingSummary.js";
+import { filterFootballTopicWithLlm } from "../lib/newsTopicFilter.js";
 
 // BBC 피드 자체가 같은 기사를 카테고리 중복 등의 이유로 두 번씩 내려줄 때가 있어(link 기준 실제 확인됨),
 // 링크 기준으로 한 번만 남긴다 - 안 그러면 목록에 똑같은 카드가 겹쳐 보인다.
@@ -64,32 +65,70 @@ function isBreakingNews(title) {
   return BREAKING_OFFICIAL_PREFIX.test(title) && BREAKING_OFFICIAL_KEYWORDS.test(title);
 }
 
+// "하단 배너 이적시장이랑 팝업은 작동을 안하는거 같은데"(2026-12-07) 제보로 확인한 문제: 속보 판정을
+// "최근 40개로 자른 뒤"에만 했더니, K리그 시상식처럼 한 이벤트가 몇 시간째 쏟아지는 날엔 몇 시간 전
+// 뜬 진짜 속보(맨시티 판결문 공개 기사)가 40개 밖으로 밀려나면서 속보 자체가 통째로 사라졌다. 이제
+// 소스별 최신 ~50개(= 이번에 받아온 전체)에서 먼저 속보를 찾고, 찾은 걸 KV_KEYS.breakingNews에
+// 누적 보관해서 "최근 40개" 표시 풀에서 완전히 밀려난 뒤에도(최대 24시간) 계속 팝업 대상에 남게
+// 한다.
+const BREAKING_RETENTION_MS = 24 * 60 * 60 * 1000;
+const MAX_STORED_BREAKING_ITEMS = 20;
+
+async function updateBreakingNewsStore(env, freshItems) {
+  const prev = (await getJSON(env, KV_KEYS.breakingNews))?.items || [];
+  const byLink = new Map(prev.map((n) => [n.link, n]));
+  for (const n of freshItems) byLink.set(n.link, n); // 요약이 새로 붙은 버전으로 덮어쓴다
+  const now = Date.now();
+  const merged = [...byLink.values()]
+    .filter((n) => now - new Date(n.pubDate || 0).getTime() < BREAKING_RETENTION_MS)
+    .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
+    .slice(0, MAX_STORED_BREAKING_ITEMS);
+  await putJSON(env, KV_KEYS.breakingNews, { items: merged });
+  return merged;
+}
+
 export async function refreshNews(env) {
   const [raw, classify] = await Promise.all([fetchAllNewsFeeds(), buildNewsClassifier(env)]);
-  const deduped = capPhotoCaptions(
-    dedupeByLink(
-      raw
-        .map(normalizeNewsItem)
-        .filter((n) => n.title && n.link)
-        .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
-    )
-  ).slice(0, 40);
+  let allNormalized = raw.map(normalizeNewsItem).filter((n) => n.title && n.link);
+
+  // 인터풋볼만 축구 아닌 기사(야구/테니스/연예 등)가 섞여 온다(newsTopicFilter.js 설명 참고) - 그
+  // 소스만 추려 LLM에게 축구 기사인지 물어보고, false로 확실히 판정된 것만 제외한다(null=판단
+  // 불가/호출 실패는 통과 - 멀쩡한 축구 기사까지 통째로 사라지는 것보다 가끔 엉뚱한 기사가 섞이는
+  // 게 낫다).
+  const offTopicCandidates = allNormalized.filter((n) => n.source === "interfootball");
+  const topicFlags = await filterFootballTopicWithLlm(env, offTopicCandidates).catch(() => null);
+  if (topicFlags) {
+    const dropLinks = new Set();
+    offTopicCandidates.forEach((n, i) => {
+      if (topicFlags[i] === false) dropLinks.add(n.link);
+    });
+    allNormalized = allNormalized.filter((n) => !dropLinks.has(n.link));
+  }
+
+  // 속보/단독(또는 무거운 오피셜) 기사만 따로 추려서, 영어 원문이거나 건조한 제목이라도 한국어
+  // 2~3문장 요약(번역 겸)을 붙여둔다 - "판결문내용 영문 같은거는 한글로 번역해서... 보기 편하게"
+  // 요청(2026-12-07). 평소엔 하루 몇 건 안 되니 매 새로고침마다 호출해도 부담이 적다. 위 설명대로
+  // "최근 40개"가 아니라 이번에 받아온 전체에서 찾는다.
+  const breakingCandidates = allNormalized.filter((n) => isBreakingNews(n.title));
+  const breakingSummaries = await summarizeBreakingNewsWithLlm(env, breakingCandidates).catch(() => null);
+  const breakingWithSummary = breakingCandidates.map((n, i) => ({
+    ...n,
+    isBreakingNews: true,
+    breakingSummary: breakingSummaries?.[i] || null,
+  }));
+  const persistedBreaking = await updateBreakingNewsStore(env, breakingWithSummary);
+  const summaryByLink = new Map(breakingWithSummary.map((n) => [n.link, n.breakingSummary]));
+
+  const deduped = capPhotoCaptions(dedupeByLink(allNormalized.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)))).slice(
+    0,
+    40
+  );
 
   // LLM으로 한 번에 분류를 시도하고(2026-11-28 - 키워드 매칭보다 축약어/암시적 표현을 훨씬 잘
   // 잡는다), 기사별로 LLM이 못 맡혔거나 호출 자체가 실패했으면 기존 키워드 분류로 대체한다 - 이
   // 기능 하나 때문에 리그 배지가 아예 안 뜨는 일은 없게 한다.
   const llmCodes = await classifyNewsWithLlm(env, deduped).catch(() => null);
   const labelByCode = Object.fromEntries(leagueCodeOptions().map((o) => [o.code, o.label]));
-
-  // 속보/단독(또는 무거운 오피셜) 기사만 따로 추려서, 영어 원문이거나 건조한 제목이라도 한국어
-  // 2~3문장 요약(번역 겸)을 붙여둔다 - "판결문내용 영문 같은거는 한글로 번역해서... 보기 편하게"
-  // 요청(2026-12-07). 평소엔 하루 몇 건 안 되니 매 새로고침마다 호출해도 부담이 적다.
-  const breakingItems = deduped.filter((n) => isBreakingNews(n.title));
-  const breakingSummaries = await summarizeBreakingNewsWithLlm(env, breakingItems).catch(() => null);
-  const summaryByLink = new Map();
-  if (breakingSummaries) {
-    breakingItems.forEach((n, i) => summaryByLink.set(n.link, breakingSummaries[i]));
-  }
 
   // 리그 엠블럼(2026-11-29 요청 - "각 리그에 맞는 엠블럼 넣어서 구분") - config.js COMPETITIONS에
   // 이미 있는 실제 엠블럼 URL을 코드로 바로 찾아 붙인다(새로 만든 이미지 아님).
@@ -109,6 +148,6 @@ export async function refreshNews(env) {
   });
 
   if (news.length > 0) {
-    await putJSON(env, KV_KEYS.news, { items: news, lastUpdated: new Date().toISOString() });
+    await putJSON(env, KV_KEYS.news, { items: news, breakingItems: persistedBreaking, lastUpdated: new Date().toISOString() });
   }
 }

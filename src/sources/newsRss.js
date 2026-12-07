@@ -25,6 +25,10 @@ export const NEWS_FEEDS = [
   // K리그 선수/감독 인터뷰 위주의 축구 전문 매체. robots.txt 제약 없고 정치/도박 등 무관한 콘텐츠도
   // 없음을 확인함(footballist/besteleven과 같은 CMS로 보임).
   { source: "sportsnous", url: "https://www.sports-g.com/rss/allArticle.xml" },
+  // "기자들이 운영하는 곳" 서칭 요청(2026-12-07)으로 찾음 - 인터풋볼은 이름과 달리 "전체기사"
+  // 피드에 야구/테니스/연예 기사도 섞여 온다(확인됨) - 그래서 다른 소스와 달리 newsTopicFilter.js로
+  // 한 번 더 걸러낸다(refreshNews.js 참고). 축구 콘텐츠 자체(해외축구+K리그)는 양도 많고 빠르다.
+  { source: "interfootball", url: "https://www.interfootball.co.kr/rss/allArticle.xml" },
 ];
 
 export async function fetchNewsFeed(feedUrl) {

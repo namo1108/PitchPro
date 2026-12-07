@@ -21,7 +21,7 @@ function extractDongaImage(description) {
 // 표기가 아니라서, 타임존 정보 없는 Date 문자열을 그대로 두면 Workers 런타임(UTC)이 이걸 UTC로
 // 오해해 실제보다 9시간 늦은 기사로 취급하고, refreshNews.js가 최신순 40개를 자를 때 정작 방금
 // 나온 기사가 밀려날 수 있다 - "+09:00"을 명시해서 고친다.
-const BARE_KST_PUBDATE_SOURCES = new Set(["footballist", "besteleven", "sportsnous"]);
+const BARE_KST_PUBDATE_SOURCES = new Set(["footballist", "besteleven", "sportsnous", "interfootball"]);
 function normalizePubDate(rawPubDate, source) {
   if (!BARE_KST_PUBDATE_SOURCES.has(source) || typeof rawPubDate !== "string") return rawPubDate;
   const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(rawPubDate);

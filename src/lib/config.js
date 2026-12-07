@@ -166,6 +166,12 @@ export const KV_KEYS = {
   matches: "matches:apifootball:v1",
   standings: "standings:apifootball:v1",
   news: "news:v1",
+  // 속보/단독은 "최근 40개"(news:v1) 노출 한도와 별개로 따로 보관한다 - K리그 시상식처럼 한 이벤트가
+  // 몇 시간째 계속 기사를 쏟아내는 날엔, 몇 시간 전에 뜬 진짜 속보(예: 맨시티 판결문 공개)가 40개
+  // 안에 못 들어서 속보 팝업 자체가 못 뜨는 문제가 있었다(2026-12-07 제보 - "팝업은 작동을 안하는거
+  // 같은데"). refreshNews.js가 매번 새로 찾은 속보를 이 저장소에 누적(링크 기준 중복 제거, 24시간
+  // 지나면 자동 제거)해서, 최신 뉴스 풀에서 밀려나도 속보만큼은 하루 동안 계속 팝업 대상에 남는다.
+  breakingNews: "news:breaking:v1",
   transferMarket: "transfers:market:v1",
   pushSubscriptionsIndex: "push:subs:index",
   pushSubscriptionPrefix: "push:sub:",

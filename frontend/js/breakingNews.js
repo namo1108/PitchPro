@@ -146,14 +146,17 @@ async function checkBreakingNews() {
   let items;
   try {
     const data = await fetchJSON("/news");
-    items = data.items || [];
+    // "최근 40개" 뉴스 풀(data.items)이 아니라 서버가 24시간 따로 누적 보관하는 breakingItems을
+    // 본다 - 한 이벤트가 몇 시간째 뉴스를 쏟아내도 더 전에 뜬 속보가 40개 밖으로 밀려나 안 보이는
+    // 일이 없게 하려는 것(refreshNews.js 참고, 2026-12-07 "팝업 작동을 안하는거 같은데" 제보로 발견).
+    items = data.breakingItems || [];
   } catch {
     return;
   }
   const dismissed = new Set(readDismissed());
   const known = new Set([...queue.map((n) => n.link), activeLink]);
   for (const n of items) {
-    if (n.isBreakingNews && n.link && !dismissed.has(n.link) && !known.has(n.link)) {
+    if (n.link && !dismissed.has(n.link) && !known.has(n.link)) {
       queue.push(n);
       known.add(n.link);
     }
