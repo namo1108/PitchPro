@@ -203,6 +203,12 @@ let activeHighlightTab = "all";
 // 접어두고, 가장 최근 날짜 하나만 기본으로 펼친다. 탭을 바꾸거나 다시 그릴 때도 사용자가 직접
 // 펼친/접은 상태가 유지되도록 날짜 문자열 기준으로 따로 들고 있는다.
 let expandedHighlightDates = new Set();
+// 기본으로 펼쳐두는 건 "아직 한 번도 안 펼쳐봤을 때"만이어야 하는데, 예전엔 집합이 비어있는지로
+// 그 조건을 판단했다 - 그래서 유일하게 펼쳐진 "오늘" 그룹을 사용자가 직접 접으면(집합이 다시
+// 비게 됨) renderHighlights 안에서 같은 렌더링 중에 "아직 아무것도 안 펼쳤다"로 오인해 그 자리에서
+// 바로 재삽입해버려, 눌러도 안 접히는 것처럼 보였다(2026-12-07 제보 - "활성화 안되고 접히지를
+// 않아"). 집합 크기 대신 "한 번이라도 기본 펼침을 적용했는지" 자체를 따로 기억해서 고친다.
+let didDefaultExpandHighlights = false;
 
 function kstDateString(offsetDays = 0) {
   return new Date(Date.now() + KST_OFFSET_MS - offsetDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -268,8 +274,11 @@ function renderHighlights() {
     groups.get(m._highlightDate).push(m);
   }
   const sortedDates = [...groups.keys()].sort((a, b) => (a < b ? 1 : -1));
-  // 처음 그릴 때만(아직 아무것도 펼친 적 없을 때) 가장 최근 날짜를 기본으로 펼쳐둔다.
-  if (!expandedHighlightDates.size && sortedDates.length) expandedHighlightDates.add(sortedDates[0]);
+  // 처음 그릴 때만(아직 기본 펼침을 적용한 적 없을 때) 가장 최근 날짜를 기본으로 펼쳐둔다.
+  if (!didDefaultExpandHighlights && sortedDates.length) {
+    expandedHighlightDates.add(sortedDates[0]);
+    didDefaultExpandHighlights = true;
+  }
 
   const groupsHtml = sortedDates
     .map((date) => {

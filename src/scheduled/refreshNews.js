@@ -48,6 +48,15 @@ function isTransferNews(title) {
   return TRANSFER_NEWS_TITLE.test(title);
 }
 
+// "브레이킹뉴스/단독처럼 엄청엄청 중요한 건 팝업으로 띄워달라"는 요청(2026-12-07) - 국내 스포츠
+// 매체들이 관례적으로 제목 맨 앞에 붙이는 "[속보]"/"[단독]" 태그만 신호로 쓴다. 본문 중간에 "단독"이
+// 들어간 일반 기사까지 잡으면("A매치를 단독으로 치렀다" 등) 오탐이 너무 많아지니 제목 맨 앞 태그만
+// 본다 - transfer 키워드 때 겪은 것과 같은 이유로 보수적으로 간다.
+const BREAKING_NEWS_TITLE = /^\[(속보|단독)\]/;
+function isBreakingNews(title) {
+  return BREAKING_NEWS_TITLE.test(title);
+}
+
 export async function refreshNews(env) {
   const [raw, classify] = await Promise.all([fetchAllNewsFeeds(), buildNewsClassifier(env)]);
   const deduped = capPhotoCaptions(
@@ -71,7 +80,7 @@ export async function refreshNews(env) {
     const llmCode = llmCodes?.[i];
     const classified = llmCode && labelByCode[llmCode] ? { leagueCode: llmCode, leagueLabel: labelByCode[llmCode] } : classify(`${n.title} ${n.description}`);
     const leagueEmblem = classified?.leagueCode ? findCompetition(classified.leagueCode)?.emblem || null : null;
-    return { ...n, ...classified, leagueEmblem, isTransferNews: isTransferNews(n.title) };
+    return { ...n, ...classified, leagueEmblem, isTransferNews: isTransferNews(n.title), isBreakingNews: isBreakingNews(n.title) };
   });
 
   if (news.length > 0) {
