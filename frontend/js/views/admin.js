@@ -98,6 +98,16 @@ function buildTestPayload(type) {
           SAMPLE_TEAM_A.crest
         )}&toTeam=${enc(SAMPLE_TEAM_B.name)}&toCrest=${enc(SAMPLE_TEAM_B.crest)}`,
       };
+    // 실제 속보 기능(breakingNews.js)은 아직 푸시가 아니라 앱 안 팝업뿐이라 서버에 실제 속보용
+    // 발송 경로가 없다 - "속보도 푸시로 어떤 느낌인지 보고 싶다"는 요청(2026-12-07)에 맞춰, 당시
+    // 실제로 뜬 맨시티 판결문 기사로 미리보기만 테스트 발송한다(이미지 없이 텍스트만, 다른 테스트
+    // 타입들과 동일 패턴).
+    case "breaking":
+      return {
+        type: "breaking",
+        title: "🚨 속보",
+        body: "EPL 사무국, '맨시티 사건' 관련 958쪽 결정문 공개… 구단주 자금 8억 3,069만 파운드를 후원 수입으로 처리, 맨시티는 반박 성명",
+      };
     default:
       return { type: "goal", title: "🔔 테스트 알림", body: "이미지 없는 텍스트 알림 테스트입니다." };
   }
@@ -116,6 +126,7 @@ const ALL_TEST_TYPES = [
   "halftime",
   "fulltime",
   "transfer",
+  "breaking",
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
