@@ -25,6 +25,7 @@ import {
   handleSetPreferences,
   handleSetTeamPreferences,
   handleTestPush,
+  handleBroadcastPush,
 } from "./routes/push.js";
 import { handleTossSubscribe, handleTossWatchMatch } from "./routes/toss.js";
 import {
@@ -204,6 +205,9 @@ export async function routeApiRequest(request, env, ctx) {
   }
   if (segments[1] === "admin" && segments[2] === "test-push" && request.method === "POST") {
     return handleTestPush(request, env);
+  }
+  if (segments[1] === "admin" && segments[2] === "broadcast-push" && request.method === "POST") {
+    return handleBroadcastPush(request, env);
   }
   if (segments[1] === "toss" && segments[2] === "subscribe" && request.method === "POST") {
     return handleTossSubscribe(request, env);

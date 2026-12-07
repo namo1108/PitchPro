@@ -384,6 +384,12 @@
           <button id="admin-test-send-btn" class="auth-submit-btn">테스트 알림 보내기</button>
           <button id="admin-test-send-all-btn" class="auth-submit-btn">종류별로 전부 순서대로 보내기</button>
           <div id="admin-test-result" class="auth-find-result"></div>
+          <!-- 내 계정 테스트가 아니라 지금 구독 중인 전체 사용자에게 실제로 나가는 발송이라
+               한 번 더 확인창을 띄운다(클릭 핸들러의 window.confirm). -->
+          <button id="admin-broadcast-send-btn" class="auth-submit-btn" style="background:#ff5c5c">
+            ⚠️ 선택한 종류로 전체 구독자에게 발송
+          </button>
+          <div id="admin-broadcast-result" class="auth-find-result"></div>
         </div>
 
         <!-- 외부 분석 도구 없이 자체 집계한 최근 7일 탭 조회수/주요 이벤트 통계. -->

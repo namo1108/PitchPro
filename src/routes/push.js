@@ -3,7 +3,13 @@ import { KV_KEYS, NOTIFICATION_TYPES } from "../lib/config.js";
 import { getAuthedUser } from "../lib/auth.js";
 import { sendPushToUsername } from "../lib/push.js";
 import { sendTossPushToUsername } from "../lib/tossPush.js";
-import { addToUsernameIndex, removeFromUsernameIndex } from "../lib/subscriptions.js";
+import {
+  addToUsernameIndex,
+  removeFromUsernameIndex,
+  loadSubscriptions,
+  sendToSubscriber,
+  cleanupDeadSubscription,
+} from "../lib/subscriptions.js";
 
 async function hashEndpoint(endpoint) {
   const data = new TextEncoder().encode(endpoint);
@@ -198,4 +204,43 @@ export async function handleTestPush(request, env) {
     return json({ detail: "구독을 찾을 수 없거나 발송에 실패했습니다 (자세한 사유는 wrangler tail 로그 참고)." }, 404);
   }
   return json({ status: "ok", webPushSent, tossSent });
+}
+
+// 속보처럼 "전체 사용자에게" 보내야 하는 공지성 알림용(2026-12-07 요청, 맨시티 판결 속보 발송이
+// 계기) - 특정 계정이 아니라 가입 여부와 무관하게 푸시 구독 전체(웹 푸시+토스)를 대상으로 한다.
+// sendToSubscriber가 설정 탭의 종류별 on/off(NOTIFICATION_TYPES에 이 타입이 등록돼 있어야 꺼짐이
+// 적용된다)를 그대로 지켜주므로, 여기서 따로 필터링하지 않는다 - 끄고 싶은 사용자는 설정에서
+// 끄면 된다. admin 전용(router.js의 /api/admin/* 게이트가 이미 막아줌).
+export async function handleBroadcastPush(request, env) {
+  const body = await request.json();
+  if (!body?.title || !body?.body) return json({ detail: "title, body가 필요합니다." }, 400);
+
+  const payload = {
+    type: body.type || "breaking",
+    title: body.title,
+    body: body.body,
+    ...(body.image ? { image: body.image } : {}),
+    ...(body.link ? { link: body.link } : {}),
+  };
+
+  const subscriptions = await loadSubscriptions(env);
+  let sent = 0;
+  let skipped = 0;
+  for (const sub of subscriptions) {
+    try {
+      const res = await sendToSubscriber(env, sub, payload);
+      if (res == null) {
+        skipped++; // 이 알림 종류를 설정에서 꺼둔 구독자
+        continue;
+      }
+      if (res.status === 404 || res.status === 410) {
+        await cleanupDeadSubscription(env, sub);
+        continue;
+      }
+      if (res.status < 400) sent++;
+    } catch (err) {
+      console.error(`broadcast push failed (${sub.key}):`, err);
+    }
+  }
+  return json({ status: "ok", totalSubscribers: subscriptions.length, sent, skipped });
 }

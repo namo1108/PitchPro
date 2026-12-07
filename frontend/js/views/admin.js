@@ -182,6 +182,30 @@ document.getElementById("admin-test-send-btn")?.addEventListener("click", async 
   }
 });
 
+// "전체 사용자한테 쏴주자" 요청(2026-12-07, 맨시티 판결 속보 발송이 계기) - 위 테스트 발송은 관리자
+// 본인(또는 지정한 한 계정)에게만 가지만, 이건 지금 구독 중인 전체 사용자에게 실제로 나간다.
+// 되돌릴 수 없는 액션이라 클릭 한 번으로 바로 쏘지 않고 confirm으로 한 번 더 막는다.
+document.getElementById("admin-broadcast-send-btn")?.addEventListener("click", async (e) => {
+  const resultBox = document.getElementById("admin-broadcast-result");
+  const type = document.getElementById("admin-test-type").value;
+  const payload = buildTestPayload(type);
+  if (!confirm(`"${payload.title}" 알림을 지금 구독 중인 전체 사용자에게 보냅니다. 취소할 수 없어요. 진행할까요?`)) return;
+
+  e.target.disabled = true;
+  resultBox.className = "auth-find-result";
+  resultBox.textContent = "전체 발송 중... (구독자 수에 따라 시간이 걸릴 수 있어요)";
+  try {
+    const res = await authFetch("/admin/broadcast-push", { method: "POST", body: payload });
+    resultBox.className = "auth-find-result ok";
+    resultBox.textContent = `전체 구독자 ${res.totalSubscribers}명 중 ${res.sent}명에게 발송 완료 (설정에서 꺼둔 사람 ${res.skipped}명 제외).`;
+  } catch (err) {
+    resultBox.className = "auth-find-result error";
+    resultBox.textContent = err.message;
+  } finally {
+    e.target.disabled = false;
+  }
+});
+
 // 응답이 JSON을 그대로 반환하되 파일 다운로드용 헤더가 붙어있어(src/routes/backup.js) fetchJSON을
 // 못 쓴다(그건 항상 res.json()을 기대함) - 여기선 Blob으로 받아 임시 <a>로 다운로드만 트리거한다.
 document.getElementById("admin-backup-btn")?.addEventListener("click", async (e) => {

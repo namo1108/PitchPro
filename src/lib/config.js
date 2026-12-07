@@ -282,6 +282,7 @@ export const NOTIFICATION_TYPES = [
   { id: "redcard" },
   { id: "lineup" },
   { id: "transfer" },
+  { id: "breaking" },
 ];
 
 // 게시판 목록에 남겨두는 최대 글 수 - 이 이상 오래된 글은 목록/상세 모두에서 자연히 사라진다

@@ -21,6 +21,7 @@ const NOTIFICATION_TYPES = [
   { id: "redcard", icon: "🟥", label: "퇴장" },
   { id: "lineup", icon: "📋", label: "라인업 발표" },
   { id: "transfer", icon: "🔁", label: "이적 소식" },
+  { id: "breaking", icon: "🚨", label: "속보/단독" },
 ];
 
 const el = {
