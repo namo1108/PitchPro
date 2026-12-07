@@ -21,6 +21,10 @@ export const NEWS_FEEDS = [
   // 지금 루머들 막 나오고있어") - 베스트일레븐은 순수 축구 전문지라 전부 관련 있고, 이적 관심설/
   // 영입 추진 기사를 특히 자주 다룬다(robots.txt 제약 없음, 확인됨).
   { source: "besteleven", url: "https://www.besteleven.com/rss/allArticle.xml" },
+  // 사용자가 직접 제안한 소스(2026-12-07, "sports-g.com 여기는?") - 피드 채널명은 "스포츠니어스",
+  // K리그 선수/감독 인터뷰 위주의 축구 전문 매체. robots.txt 제약 없고 정치/도박 등 무관한 콘텐츠도
+  // 없음을 확인함(footballist/besteleven과 같은 CMS로 보임).
+  { source: "sportsnous", url: "https://www.sports-g.com/rss/allArticle.xml" },
 ];
 
 export async function fetchNewsFeed(feedUrl) {

@@ -16,12 +16,12 @@ function extractDongaImage(description) {
   return match ? match[1] : null;
 }
 
-// 풋볼리스트/베스트일레븐(같은 CMS를 쓰는지 XML 구조가 동일함)은 <pubDate>를
+// 풋볼리스트/베스트일레븐/스포츠니어스(같은 CMS를 쓰는지 XML 구조가 동일함)는 <pubDate>를
 // "2026-12-06 01:58:13"처럼 타임존 표기 없이 준다(실제로는 KST) - 다른 피드처럼 표준 RFC822/UTC
 // 표기가 아니라서, 타임존 정보 없는 Date 문자열을 그대로 두면 Workers 런타임(UTC)이 이걸 UTC로
 // 오해해 실제보다 9시간 늦은 기사로 취급하고, refreshNews.js가 최신순 40개를 자를 때 정작 방금
 // 나온 기사가 밀려날 수 있다 - "+09:00"을 명시해서 고친다.
-const BARE_KST_PUBDATE_SOURCES = new Set(["footballist", "besteleven"]);
+const BARE_KST_PUBDATE_SOURCES = new Set(["footballist", "besteleven", "sportsnous"]);
 function normalizePubDate(rawPubDate, source) {
   if (!BARE_KST_PUBDATE_SOURCES.has(source) || typeof rawPubDate !== "string") return rawPubDate;
   const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(rawPubDate);
