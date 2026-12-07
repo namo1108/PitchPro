@@ -102,13 +102,18 @@ function buildTestPayload(type) {
     // 발송 경로가 없다 - "속보도 푸시로 어떤 느낌인지 보고 싶다"는 요청(2026-12-07)에 맞춰, 당시
     // 실제로 뜬 맨시티 판결문 기사로 미리보기만 테스트 발송한다(이미지 없이 텍스트만, 다른 테스트
     // 타입들과 동일 패턴).
-    case "breaking":
+    case "breaking": {
+      const link = "https://www.besteleven.com/news/articleView.html?idxno=314663";
       return {
         type: "breaking",
         title: "🚨 속보",
-        body: "EPL 사무국, '맨시티 사건' 관련 958쪽 결정문 공개… 구단주 자금 8억 3,069만 파운드를 후원 수입으로 처리, 맨시티는 반박 성명",
-        link: "https://www.besteleven.com/news/articleView.html?idxno=314663",
+        // 눌렀을 때 기사로 바로 이동하는 것(data.link, sw.js notificationclick)과 별개로, 알림
+        // 본문에도 링크를 그대로 보여달라는 요청(2026-12-07) - 알림 본문은 일반 텍스트라 클릭 가능한
+        // 하이퍼링크는 아니고 글자 그대로만 보이지만, 눈으로 바로 주소를 확인하고 싶을 때를 위해 추가.
+        body: `EPL 사무국, '맨시티 사건' 관련 958쪽 결정문 공개… 구단주 자금 8억 3,069만 파운드를 후원 수입으로 처리, 맨시티는 반박 성명\n${link}`,
+        link,
       };
+    }
     default:
       return { type: "goal", title: "🔔 테스트 알림", body: "이미지 없는 텍스트 알림 테스트입니다." };
   }
