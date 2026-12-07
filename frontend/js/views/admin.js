@@ -107,6 +107,7 @@ function buildTestPayload(type) {
         type: "breaking",
         title: "🚨 속보",
         body: "EPL 사무국, '맨시티 사건' 관련 958쪽 결정문 공개… 구단주 자금 8억 3,069만 파운드를 후원 수입으로 처리, 맨시티는 반박 성명",
+        link: "https://www.besteleven.com/news/articleView.html?idxno=314663",
       };
     default:
       return { type: "goal", title: "🔔 테스트 알림", body: "이미지 없는 텍스트 알림 테스트입니다." };

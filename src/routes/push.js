@@ -183,6 +183,8 @@ export async function handleTestPush(request, env) {
     title: body.title || "🔔 테스트 알림",
     body: body.body || "이 알림이 보이면 백그라운드 푸시가 정상 동작하는 거예요.",
     ...(body.image ? { image: body.image } : {}),
+    // 속보 알림처럼 눌렀을 때 외부 기사로 바로 이동시킬 링크(sw.js notificationclick이 처리).
+    ...(body.link ? { link: body.link } : {}),
   };
 
   // 같은 계정이 웹 푸시/토스 미니앱 양쪽 다 구독해뒀을 수 있어서 둘 다 시도하고, 둘 중 하나라도

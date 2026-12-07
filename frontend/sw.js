@@ -73,6 +73,7 @@ self.addEventListener("push", (event) => {
   const isWhistle = isKickoff || isFulltime;
   const isFriend = payload.type === "friend_request" || payload.type === "friend_accept";
   const isTransfer = payload.type === "transfer";
+  const isBreaking = payload.type === "breaking";
 
   let icon = "/img/goal-icon-96.png";
   if (isGoal || isConcede) icon = "/img/goal-icon-192.png";
@@ -85,6 +86,7 @@ self.addEventListener("push", (event) => {
   if (isTransfer) icon = "/img/transfer-icon-192.png";
   if (isRedCard) icon = "/img/redcard-icon-192.png";
   if (isYellowCard) icon = "/img/yellowcard-icon-192.png";
+  if (isBreaking) icon = "/img/breaking-icon-192.png";
 
   // badge는 안드로이드 상태표시줄용이라 OS가 알파 채널만 보고 단색 실루엣으로 다시 칠한다 - 색은
   // 어차피 안 보이니 "모양"만으로 종류를 구분해야 한다. 처음엔 카드류만 따로 만들고 나머지는 전부
@@ -100,6 +102,7 @@ self.addEventListener("push", (event) => {
   else if (isVarCancel) badge = "/img/badge-varcancel-96.png";
   else if (isTransfer) badge = "/img/badge-transfer-96.png";
   else if (isLineup) badge = "/img/badge-lineup-96.png";
+  else if (isBreaking) badge = "/img/badge-breaking-96.png";
 
   const baseOptions = {
     body: payload.body || "",
@@ -122,7 +125,7 @@ self.addEventListener("push", (event) => {
     // 알림 배너를 눌렀을 때 종류에 맞는 화면으로 바로 이동시키기 위한 정보(2026-09-06 요청) -
     // matchId/playerId/postId 중 이 알림 종류에 해당하는 것만 실제로 채워져 있고 나머지는
     // undefined인 채로 notificationclick에 그대로 넘어간다.
-    data: { type: payload.type, matchId: payload.matchId, playerId: payload.playerId, postId: payload.postId },
+    data: { type: payload.type, matchId: payload.matchId, playerId: payload.playerId, postId: payload.postId, link: payload.link },
   };
 
   // 골 알림은 서버가 그때그때 득점팀 엠블럼+득점자+시간으로 그려주는 이미지 URL을 같이 보낸다
@@ -154,6 +157,12 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
+      // 속보 알림은 앱 내부 화면이 아니라 기사 원문(외부 URL)으로 바로 연결한다 - matchId/postId처럼
+      // app.js 라우팅으로 처리할 내부 경로가 없어서, 여기서 곧장 그 주소로 새 탭을 연다.
+      if (data.link) {
+        await clients.openWindow(data.link);
+        return;
+      }
       const allClients = await clients.matchAll({ type: "window", includeUncontrolled: true });
       const target = allClients.find((c) => "focus" in c);
       if (target) {
