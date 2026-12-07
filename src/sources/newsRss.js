@@ -17,6 +17,10 @@ export const NEWS_FEEDS = [
   { source: "donga", url: "http://rss.donga.com/sportsdonga/soccer.xml" },
   { source: "khan", url: "https://sports.khan.co.kr/rss/soccer" },
   { source: "footballist", url: "https://www.footballist.co.kr/rss/allArticle.xml" },
+  // 윈도우가 닫혀있어도 이적 루머가 실제로 계속 보도되고 있다는 제보(2026-12-07, "이적시장 안열려도
+  // 지금 루머들 막 나오고있어") - 베스트일레븐은 순수 축구 전문지라 전부 관련 있고, 이적 관심설/
+  // 영입 추진 기사를 특히 자주 다룬다(robots.txt 제약 없음, 확인됨).
+  { source: "besteleven", url: "https://www.besteleven.com/rss/allArticle.xml" },
 ];
 
 export async function fetchNewsFeed(feedUrl) {
