@@ -343,18 +343,51 @@ async function fetchNewsPool() {
   }
 }
 
+// 시상식처럼 같은 날 같은 이벤트를 여러 매체가 동시에 다루면(2026-12-07, K리그 대상 당일) 최신순
+// 40개 전체가 사실상 그 이벤트 기사로 뒤덮여서, 단순히 앞에서부터 N개를 자르면 배너가 한 리그/한
+// 이벤트 얘기만 계속 반복한다("온통 시상식만 하면 어떻게" 제보) - 경기결과 배너에 썼던 것과 같은
+// 라운드로빈으로, 리그(탭)별로 가장 최신 기사 하나씩부터 채워서 한 이벤트가 슬롯을 독차지하지
+// 못하게 한다. 리그 분류가 안 된 기사는 "미분류" 묶음 하나로 모아 둔다.
+function roundRobinByLeague(items, maxItems) {
+  const byCode = new Map(); // leagueCode(또는 미분류) -> items[](이미 최신순으로 들어옴)
+  for (const n of items) {
+    const code = n.leagueCode || "__uncategorized__";
+    if (!byCode.has(code)) byCode.set(code, []);
+    byCode.get(code).push(n);
+  }
+  const codes = [...byCode.keys()].sort((a, b) => {
+    const aMajor = TICKER_PRIORITY_FINISHED_CODES.has(a) ? 0 : 1;
+    const bMajor = TICKER_PRIORITY_FINISHED_CODES.has(b) ? 0 : 1;
+    return aMajor - bMajor;
+  });
+  const result = [];
+  for (let round = 0; result.length < maxItems; round++) {
+    let addedThisRound = false;
+    for (const code of codes) {
+      if (result.length >= maxItems) break;
+      const item = byCode.get(code)[round];
+      if (item) {
+        result.push(item);
+        addedThisRound = true;
+      }
+    }
+    if (!addedThisRound) break;
+  }
+  return result;
+}
+
 function newsTickerItems(pool) {
-  return pool
-    .filter((n) => !n.isTransferNews)
-    .slice(0, NEWS_TICKER_MAX_ITEMS)
-    .map(newsItemToTickerEntry);
+  return roundRobinByLeague(
+    pool.filter((n) => !n.isTransferNews),
+    NEWS_TICKER_MAX_ITEMS
+  ).map(newsItemToTickerEntry);
 }
 
 function transferTickerItems(pool) {
-  return pool
-    .filter((n) => n.isTransferNews)
-    .slice(0, TRANSFER_TICKER_MAX_ITEMS)
-    .map(newsItemToTickerEntry);
+  return roundRobinByLeague(
+    pool.filter((n) => n.isTransferNews),
+    TRANSFER_TICKER_MAX_ITEMS
+  ).map(newsItemToTickerEntry);
 }
 
 // 뉴스/경기결과를 뒤섞지 말고 구분해서 보여달라는 요청(2026-11-29) - 묶음별로 라벨을 하나씩 붙인다.
