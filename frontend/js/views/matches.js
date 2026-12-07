@@ -319,17 +319,43 @@ function tickerItemsFromMatches(matches) {
 // 묶음이 화면에 들어와서 "경기결과는 안 나오는 것 같다"는 제보를 받았다(2026-11-29) - 개수를
 // 6개로 줄이고 제목도 짧게 잘라서, 한 바퀴 안에 두 묶음이 금방 다 보이게 한다.
 const NEWS_TICKER_TITLE_MAX_CHARS = 42;
-async function newsTickerItems() {
+const NEWS_TICKER_MAX_ITEMS = 6;
+const TRANSFER_TICKER_MAX_ITEMS = 4;
+
+function newsItemToTickerEntry(n) {
+  return {
+    link: n.link,
+    competition: n.leagueEmblem ? { emblem: n.leagueEmblem, name: n.leagueLabel } : null,
+    text: n.title.length > NEWS_TICKER_TITLE_MAX_CHARS ? `${n.title.slice(0, NEWS_TICKER_TITLE_MAX_CHARS)}…` : n.title,
+  };
+}
+
+// 이적시장 소식도 배너에 따로 보여달라는 요청(2026-12-07) - 이적시장 탭 자체는 실제 이적 윈도우가
+// 열렸을 때만 갱신되는 정형 데이터라 지금처럼 윈도우가 닫힌 기간엔 몇 달째 그대로 멈춰있어 배너용
+// "최신" 소식으로 못 쓴다. 대신 refreshNews.js가 이미 제목에서 이적 키워드를 찾아 isTransferNews로
+// 표시해주니(연중 계속 들어오는 일반 뉴스 피드라 윈도우와 무관하게 항상 최신), 그걸로 뉴스 묶음과
+// 이적시장 묶음을 나눠서 같은 기사가 두 번 겹쳐 보이지 않게 한다.
+async function fetchNewsPool() {
   try {
     const data = await fetchJSON("/news");
-    return (data.items || []).slice(0, 6).map((n) => ({
-      link: n.link,
-      competition: n.leagueEmblem ? { emblem: n.leagueEmblem, name: n.leagueLabel } : null,
-      text: n.title.length > NEWS_TICKER_TITLE_MAX_CHARS ? `${n.title.slice(0, NEWS_TICKER_TITLE_MAX_CHARS)}…` : n.title,
-    }));
+    return data.items || [];
   } catch {
     return [];
   }
+}
+
+function newsTickerItems(pool) {
+  return pool
+    .filter((n) => !n.isTransferNews)
+    .slice(0, NEWS_TICKER_MAX_ITEMS)
+    .map(newsItemToTickerEntry);
+}
+
+function transferTickerItems(pool) {
+  return pool
+    .filter((n) => n.isTransferNews)
+    .slice(0, TRANSFER_TICKER_MAX_ITEMS)
+    .map(newsItemToTickerEntry);
 }
 
 // 뉴스/경기결과를 뒤섞지 말고 구분해서 보여달라는 요청(2026-11-29) - 묶음별로 라벨을 하나씩 붙인다.
@@ -366,8 +392,12 @@ const TICKER_MIN_REBUILD_INTERVAL_MS = 90 * 1000;
 
 async function renderScoreTicker(matches, dateIso) {
   if (!el.scoreTicker) return;
-  const [newsItems, matchItems] = await Promise.all([newsTickerItems(), tickerItemsFromMatches(matches)]);
-  const sections = [tickerSectionHtml("📰 뉴스", newsItems), tickerSectionHtml("⚽ 경기결과", matchItems)].filter(Boolean);
+  const [newsPool, matchItems] = await Promise.all([fetchNewsPool(), tickerItemsFromMatches(matches)]);
+  const sections = [
+    tickerSectionHtml("📰 뉴스", newsTickerItems(newsPool)),
+    tickerSectionHtml("🔄 이적시장", transferTickerItems(newsPool)),
+    tickerSectionHtml("⚽ 경기결과", matchItems),
+  ].filter(Boolean);
   if (!sections.length) {
     lastTickerContentHtml = null;
     lastTickerDateIso = dateIso;

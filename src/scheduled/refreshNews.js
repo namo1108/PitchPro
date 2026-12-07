@@ -16,13 +16,42 @@ function dedupeByLink(items) {
   });
 }
 
+// 풋볼리스트는 시상식/행사 같은 현장 소식을 "[포토] 선수명, ~~ 기념"처럼 사진 한 장+한두 줄 캡션
+// 기사를 행사 하나당 수십 개씩 연달아 낸다(2026-12-07, 'K리그 대상 시상식' 당일 19개) - 링크가
+// 전부 달라 dedupeByLink로는 안 걸러지는데, 전체 40개 노출 한도를 이 캡션들이 거의 다 차지해버려서
+// 정작 있던 이적 기사 등 다른 소식이 전부 밀려나는 제보("이적시장 뉴스도 추가해줘... 안나오는데")로
+// 발견했다. 캡션 자체를 없애지 않고(행사가 있었다는 정보는 유지) 최신 몇 개만 남기고 나머지를
+// 쳐내서, 한 이벤트가 전체 피드를 독차지하지 못하게 한다.
+const PHOTO_CAPTION_TITLE = /^\[포토\]/;
+const MAX_PHOTO_CAPTION_ITEMS = 3;
+function capPhotoCaptions(items) {
+  let kept = 0;
+  return items.filter((n) => {
+    if (!PHOTO_CAPTION_TITLE.test(n.title)) return true;
+    if (kept >= MAX_PHOTO_CAPTION_ITEMS) return false;
+    kept++;
+    return true;
+  });
+}
+
+// 경기결과 배너와 별개로 "이적시장" 묶음을 띠로 보여달라는 요청(2026-12-07) - 이적시장 탭(KV_KEYS.
+// transferMarket)은 실제 이적 윈도우가 열렸을 때만 API-Football이 갱신해주는 정형 데이터라 윈도우가
+// 닫힌 지금(동계 윈도우는 2027-01-01 개장) 몇 달째 그대로 멈춰있어 "최신"이라 부르기 어렵다 - 대신
+// 어차피 연중 계속 들어오는 이 RSS 기사 풀에서 제목에 이적 관련 키워드가 있는 기사만 따로 표시해둔다.
+const TRANSFER_NEWS_TITLE = /이적|영입|방출|임대|재계약|자유계약|오피셜|사인|이적설/;
+function isTransferNews(title) {
+  return TRANSFER_NEWS_TITLE.test(title);
+}
+
 export async function refreshNews(env) {
   const [raw, classify] = await Promise.all([fetchAllNewsFeeds(), buildNewsClassifier(env)]);
-  const deduped = dedupeByLink(
-    raw
-      .map(normalizeNewsItem)
-      .filter((n) => n.title && n.link)
-      .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
+  const deduped = capPhotoCaptions(
+    dedupeByLink(
+      raw
+        .map(normalizeNewsItem)
+        .filter((n) => n.title && n.link)
+        .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
+    )
   ).slice(0, 40);
 
   // LLM으로 한 번에 분류를 시도하고(2026-11-28 - 키워드 매칭보다 축약어/암시적 표현을 훨씬 잘
@@ -37,7 +66,7 @@ export async function refreshNews(env) {
     const llmCode = llmCodes?.[i];
     const classified = llmCode && labelByCode[llmCode] ? { leagueCode: llmCode, leagueLabel: labelByCode[llmCode] } : classify(`${n.title} ${n.description}`);
     const leagueEmblem = classified?.leagueCode ? findCompetition(classified.leagueCode)?.emblem || null : null;
-    return { ...n, ...classified, leagueEmblem };
+    return { ...n, ...classified, leagueEmblem, isTransferNews: isTransferNews(n.title) };
   });
 
   if (news.length > 0) {
