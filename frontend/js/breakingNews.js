@@ -1,9 +1,11 @@
 // 브레이킹뉴스/단독처럼 아주 중요한 소식은 경기 탭 하단 배너에 묻히지 않고 화면 맨 위에 바로
 // 팝업으로 띄워달라는 요청(2026-12-07, 맨시티 판결문 공개 기사가 그날 시상식 뉴스에 묻혀 배너에
 // 안 보였던 걸 계기로 나온 요청) - refreshNews.js가 이미 제목 맨 앞 "[속보]"/"[단독]" 태그를
-// isBreakingNews로 표시해주니, 그걸 주기적으로 확인해서 아직 안 본 기사가 있으면 install.js의
-// 설치 배너와 같은 자리(.app 맨 위)에 띄운다. 눌러서 기사로 이동하거나, 옆으로 스와이프해서(또는
-// ✕ 버튼으로) 지울 수 있다.
+// isBreakingNews로 표시해주니, 그걸 주기적으로 확인해서 아직 안 본 기사가 있으면 띄운다.
+// "골 알림처럼(뉴스 아이콘+경광등 아이콘) 띄워줘" 요청(2026-12-07)으로, matches.js의 골 세리모니
+// (.goal-banner-wrap/.goal-popup, 화면 상단 고정 오버레이로 슬라이드다운)와 같은 구조를 그대로
+// 가져와 썼다 - 기존의 .app 맨 위에 끼워넣는 배너 형태보다 눈에 훨씬 잘 띈다. 눌러서 기사로
+// 이동하거나, 옆으로 스와이프해서(또는 ✕ 버튼으로) 지울 수 있다.
 import { fetchJSON } from "./api.js";
 import { escapeHtml, emblemImg } from "./format.js";
 
@@ -40,14 +42,19 @@ function showNext() {
   const item = queue.shift();
   activeLink = item.link;
   activeEl = buildPopup(item);
-  document.querySelector(".app")?.prepend(activeEl);
+  document.body.appendChild(activeEl);
+  requestAnimationFrame(() => activeEl.classList.add("show"));
 }
 
 function closeActive(item) {
   markDismissed(item.link);
-  activeEl?.remove();
+  const el = activeEl;
   activeEl = null;
   activeLink = null;
+  if (el) {
+    el.classList.remove("show");
+    setTimeout(() => el.remove(), 500);
+  }
   showNext();
 }
 
@@ -62,8 +69,8 @@ function breakingTag(title) {
 // ("판결문내용 영문 같은거는 한글로 번역해서... 보기 편하게" 요청, 2026-12-07). 요약이 없으면
 // (LLM 실패/비용 절약 등) 예전처럼 원제목만 보여준다.
 function buildPopup(item) {
-  const el = document.createElement("div");
-  el.className = "breaking-news-popup";
+  const wrap = document.createElement("div");
+  wrap.className = "breaking-news-wrap";
   const tag = breakingTag(item.title);
   const emblem = item.leagueEmblem
     ? emblemImg({ emblem: item.leagueEmblem, name: item.leagueLabel }, "breaking-news-emblem")
@@ -73,24 +80,35 @@ function buildPopup(item) {
         item.title
       )}</span>`
     : `<span class="breaking-news-title">${escapeHtml(item.title)}</span>`;
-  el.innerHTML = `
-    <span class="breaking-news-tag">${tag}</span>
-    ${emblem}
-    <span class="breaking-news-body">${bodyHtml}</span>
-    <button type="button" class="breaking-news-close" aria-label="닫기">✕</button>
+  wrap.innerHTML = `
+    <div class="breaking-news-popup">
+      <div class="breaking-news-icon-col">
+        <span class="breaking-news-icon-news">📰</span>
+        <span class="breaking-news-icon-siren">🚨</span>
+      </div>
+      <div class="breaking-news-main-col">
+        <div class="breaking-news-header">
+          <span class="breaking-news-tag">${tag}</span>
+          ${emblem}
+        </div>
+        <div class="breaking-news-body">${bodyHtml}</div>
+      </div>
+      <button type="button" class="breaking-news-close" aria-label="닫기">✕</button>
+    </div>
   `;
 
-  el.querySelector(".breaking-news-close").addEventListener("click", (e) => {
+  const popup = wrap.querySelector(".breaking-news-popup");
+  popup.querySelector(".breaking-news-close").addEventListener("click", (e) => {
     e.stopPropagation();
     closeActive(item);
   });
 
-  attachSwipeToDismiss(el, {
+  attachSwipeToDismiss(popup, {
     onDismiss: () => closeActive(item),
     onTap: () => window.open(item.link, "_blank", "noopener"),
   });
 
-  return el;
+  return wrap;
 }
 
 // 옆으로 쓸어서 지울 수 있게(요청 핵심 기능) - 포인터 이벤트 하나로 터치/마우스 드래그를 함께

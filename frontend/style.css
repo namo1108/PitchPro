@@ -291,20 +291,86 @@ body {
   padding: 4px;
 }
 
-/* 속보/단독처럼 아주 중요한 소식(breakingNews.js)을 배너와 구분해서 눈에 띄게, 스와이프로
-   지울 수 있는 팝업으로 보여준다(2026-12-07 요청). */
-.breaking-news-popup {
+/* 속보/단독처럼 아주 중요한 소식(breakingNews.js)을, "골 알림처럼" 떠달라는 요청(2026-12-07)에
+   따라 경기 중 골 세리모니(.goal-banner-wrap/.goal-popup)와 같은 상단 고정 슬라이드다운 배너
+   구조를 그대로 가져와 뉴스/경광등 아이콘 조합 + 네온 레드 톤으로 바꿔 쓴다. 스와이프로 지우는
+   기능(안쪽 .breaking-news-popup에 붙임)은 그대로 유지한다. */
+.breaking-news-wrap {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2000;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background: #3a1414;
-  border-bottom: 1px solid #ff5c5c;
-  font-size: 13px;
-  color: #ffe5e5;
+  justify-content: center;
+  padding: max(14px, env(safe-area-inset-top, 0px)) 14px 0;
+  pointer-events: none;
+}
+.breaking-news-popup {
+  pointer-events: auto;
+  position: relative;
+  width: 100%;
+  max-width: 420px;
   cursor: pointer;
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  background: linear-gradient(135deg, #1a0d0d 0%, #0a0a0a 55%, #1a0d0d 100%);
+  border: 2px solid #ff5c5c;
+  border-radius: 18px;
+  padding: 13px 34px 13px 16px;
+  box-shadow:
+    0 0 0 1px rgba(255, 71, 87, 0.5),
+    0 0 18px rgba(255, 71, 87, 0.45),
+    0 0 42px rgba(255, 71, 87, 0.22),
+    0 20px 44px rgba(0, 0, 0, 0.5);
+  transform: translateY(-140%);
+  opacity: 0;
+  transition: transform 0.5s var(--ease), opacity 0.3s ease;
   touch-action: pan-y;
   user-select: none;
+  font-size: 13px;
+  color: #ffe5e5;
+}
+.breaking-news-wrap.show .breaking-news-popup {
+  transform: translateY(0);
+  opacity: 1;
+}
+.breaking-news-icon-col {
+  flex-shrink: 0;
+  width: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+.breaking-news-icon-news {
+  font-size: 22px;
+  line-height: 1;
+}
+/* 경광등처럼 눈에 띄게 깜빡여서 "속보"라는 긴급함을 전달한다. */
+.breaking-news-icon-siren {
+  font-size: 15px;
+  line-height: 1;
+  animation: breaking-siren-blink 1s step-start infinite;
+}
+@keyframes breaking-siren-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+.breaking-news-main-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.breaking-news-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .breaking-news-tag {
   flex: none;
@@ -314,15 +380,15 @@ body {
   font-size: 11.5px;
   padding: 3px 8px;
   border-radius: 999px;
+  letter-spacing: 0.02em;
 }
 .breaking-news-emblem {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
 }
 .breaking-news-body {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -330,7 +396,8 @@ body {
 }
 .breaking-news-title {
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 13.5px;
 }
 /* 요약이 있을 때(LLM 번역/요약) 참고용으로 덧붙이는 원제목 - 눈에 덜 띄게 작고 흐리게. */
 .breaking-news-original {
@@ -339,11 +406,13 @@ body {
   line-height: 1.3;
 }
 .breaking-news-close {
-  flex: none;
+  position: absolute;
+  top: 6px;
+  right: 8px;
   background: none;
   border: none;
   color: #ffb3b3;
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
   padding: 4px;
 }

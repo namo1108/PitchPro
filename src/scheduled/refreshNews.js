@@ -78,6 +78,20 @@ async function updateBreakingNewsStore(env, freshItems) {
   const prev = (await getJSON(env, KV_KEYS.breakingNews))?.items || [];
   const byLink = new Map(prev.map((n) => [n.link, n]));
   for (const n of freshItems) byLink.set(n.link, n); // 요약이 새로 붙은 버전으로 덮어쓴다
+
+  // 처음 감지됐을 때 LLM 요약 호출이 실패하면 summary가 null로 박히는데, 소스 피드가 다른 기사로
+  // 금방 채워져서(K리그 시상식 사례처럼) 그 기사가 freshItems에 다시는 안 걸릴 수 있다 - 그러면
+  // 24시간 보관 기간 내내 요약 없이 원제목만 뜬다("summary: null" 영구 고착, 2026-12-07 발견).
+  // 매 새로고침마다 아직 요약 없는 보관 항목들을 다시 한번 시도해서 이걸 메운다.
+  const needsSummary = [...byLink.values()].filter((n) => n.isBreakingNews && !n.breakingSummary);
+  if (needsSummary.length) {
+    const retried = await summarizeBreakingNewsWithLlm(env, needsSummary).catch(() => null);
+    needsSummary.forEach((n, i) => {
+      const summary = retried?.[i];
+      if (summary) byLink.set(n.link, { ...n, breakingSummary: summary });
+    });
+  }
+
   const now = Date.now();
   const merged = [...byLink.values()]
     .filter((n) => now - new Date(n.pubDate || 0).getTime() < BREAKING_RETENTION_MS)
