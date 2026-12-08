@@ -832,6 +832,10 @@ export function normalizeTransfer(raw) {
 // /injuries는 시즌 전체의 "결장 이력"을 주기 때문에(현재 부상 여부 플래그가 아님),
 // 최근 30일 이내 + 선수별 최신 1건만 남겨서 "지금 결장 중일 가능성이 높은 선수" 목록으로 근사한다.
 const INJURY_RECENCY_DAYS = 30;
+// 원래 3명으로 잘랐는데, 팀 하나에 동시에 3명 넘게 결장 중인 시기(예: 뮌헨처럼 노이어/그나브리/
+// 자이바리 등이 한꺼번에 빠진 주간)엔 가장 최근 다친 선수(예: 해리 케인)가 상위 3명 밖으로 밀려
+// 명단에서 아예 안 보이는 제보(2026-12-08)로 발견 - 넉넉하게 늘렸다.
+const MAX_INJURIES_SHOWN = 8;
 
 export function normalizeInjuries(rawList) {
   const cutoff = Date.now() - INJURY_RECENCY_DAYS * 24 * 60 * 60 * 1000;
@@ -852,7 +856,7 @@ export function normalizeInjuries(rawList) {
 
   return Array.from(byPlayer.values())
     .sort((a, b) => b.date - a.date)
-    .slice(0, 3)
+    .slice(0, MAX_INJURIES_SHOWN)
     .map(({ name, reason }) => ({ name, reason }));
 }
 
