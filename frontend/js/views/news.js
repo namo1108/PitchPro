@@ -40,7 +40,9 @@ async function loadNews() {
 }
 
 function filteredItems() {
-  let items = activeFilter === "all" ? allItems : allItems.filter((n) => n.source === activeFilter);
+  let items = allItems;
+  if (activeFilter === "bbc") items = items.filter((n) => n.source === "bbc");
+  else if (activeFilter === "domestic") items = items.filter((n) => n.source !== "bbc");
   if (activeLeagueFilter !== "all") items = items.filter((n) => n.leagueCode === activeLeagueFilter);
   return items;
 }
@@ -91,7 +93,13 @@ el.leagueFilterTabs?.addEventListener("click", (e) => {
   renderNews(filteredItems(), false);
 });
 
-const SOURCE_LABEL = { bbc: "해외", donga: "국내" };
+// bbc만 해외 매체고 나머지(donga/khan/footballist/besteleven/sportsnous/interfootball)는 전부
+// 국내 매체다("K리그1/K리그2 선택하면 뉴스가 없다고 나옴" 제보, 2026-12-08 - K리그 기사는 주로
+// donga가 아니라 footballist/interfootball/khan에서 나오는데, 예전 매핑은 donga만 "국내"로
+// 쳐서 "국내" 필터와 겹치면 거의 다 걸러졌다). bbc 여부로만 가른다.
+function sourceLabel(source) {
+  return source === "bbc" ? "해외" : "국내";
+}
 
 function renderNews(items, animate) {
   if (!items.length) {
@@ -101,7 +109,7 @@ function renderNews(items, animate) {
 
   el.list.innerHTML = items
     .map((n) => {
-      const sourceLabel = SOURCE_LABEL[n.source] || "";
+      const badge = sourceLabel(n.source);
       return `
     <a class="news-card" href="${n.link}" target="_blank" rel="noopener">
       <div class="news-thumb">
@@ -109,7 +117,7 @@ function renderNews(items, animate) {
       </div>
       <div class="news-body">
         <div class="news-title">${n.title}</div>
-        <div class="news-meta">${sourceLabel ? `<span class="news-source-badge ${n.source}">${sourceLabel}</span>` : ""}${
+        <div class="news-meta"><span class="news-source-badge ${n.source === "bbc" ? "bbc" : "donga"}">${badge}</span>${
         n.leagueLabel ? `<span class="news-league-badge">${n.leagueLabel}</span>` : ""
       }<span class="news-date">${formatPubDate(n.pubDate)}</span></div>
       </div>

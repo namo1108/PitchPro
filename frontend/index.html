@@ -74,12 +74,14 @@
              항상 결과가 나옴) + 쿠팡플레이(이미 중계 링크로 쓰던 허브 URL, 다시보기용) 링크를 단다. -->
         <div id="highlights-section" class="highlights-section"></div>
         <h2 class="section-title">최신뉴스</h2>
-        <!-- 해외(BBC)/국내(동아) 필터 - 2026-11-12 사용자 피드백("최신뉴스가 리그별 혹은 해외/국내
-             정도로 분리되었으면 좋겠어요"). 뉴스 소스가 둘뿐이라 리그별 분류는 데이터가 없어 불가능,
-             해외/국내는 이미 있는 source 필드로 바로 가능해서 이것부터 한다. -->
+        <!-- 해외(BBC)/국내 필터 - 2026-11-12 사용자 피드백("최신뉴스가 리그별 혹은 해외/국내
+             정도로 분리되었으면 좋겠어요"). 당시엔 소스가 bbc+donga 둘뿐이라 "국내"=donga로
+             매핑했는데, 이후 국내 매체가 5개 더 늘어난 뒤에도 그대로 남아 "국내" 탭이 donga 기사만
+             보여주던 문제가 있었다(news.js의 sourceLabel 참고) - data-news-filter 값을 "domestic"으로
+             바꿔 bbc가 아닌 모든 소스를 가리키게 한다. -->
         <div class="news-filter-tabs" id="news-filter-tabs">
           <button type="button" class="news-filter-tab active" data-news-filter="all">전체</button>
-          <button type="button" class="news-filter-tab" data-news-filter="donga">국내</button>
+          <button type="button" class="news-filter-tab" data-news-filter="domestic">국내</button>
           <button type="button" class="news-filter-tab" data-news-filter="bbc">해외</button>
         </div>
         <!-- 리그별 필터(2026-11-28 요청) - RSS 피드 자체엔 리그 구분이 없어서, 기사 제목/본문에서
