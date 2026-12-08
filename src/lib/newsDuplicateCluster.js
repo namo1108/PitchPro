@@ -5,18 +5,25 @@
 // (2026-12-08, "정정용 감독"을 5개 매체가 동시 보도해 "차두리 감독" 소식이 안 보이던 사례).
 // 제목만 보고 "같은 사건"인지 판단하는 건 한국어 조사/어순 변형 때문에 키워드 겹침 같은 단순
 // 휴리스틱으로는 오탐이 잦다(newsTopicFilter.js와 같은 이유) - LLM에게 배치로 그룹핑만 맡긴다.
+//
+// 처음엔 "모든 번호가 정확히 하나의 그룹에 속해야 한다"는 형식(싱글톤도 전부 자기 혼자만의 그룹으로
+// 나열)으로 시켰는데, 이적시장 후보가 한 사이클에 40개를 넘기면(실측 43개) 모델이 그 많은 번호를
+// 빠짐없이 나열하다 하나라도 빠뜨리면 parseResponse가 전체를 무효 처리해서 매번 조용히 아무것도
+// 안 걸러지는 문제가 있었다(2026-12-08, 배포 후 첫 사이클에 "정정용" 중복 5개가 그대로 남은 걸로
+// 확인). 중복이 "있는" 그룹(2개 이상)만 답하게 바꿔서 - 보통 전체 중 한두 묶음뿐이라 응답이 훨씬
+// 짧고 실패할 여지가 적다 - 언급 안 된 번호는 전부 "중복 없음"으로 간주한다.
 const MODEL = "claude-haiku-5-5";
 
 function buildPrompt(items) {
   const list = items.map((n, i) => `${i}. ${n.title}`).join("\n");
   return (
     `다음은 이적시장/오피셜 뉴스 기사 제목 목록이다. 여러 매체가 같은 사건(같은 선수/감독의 같은 ` +
-    `이적·계약·경질 등)을 각자 다른 제목으로 동시에 보도한 경우를 찾아서 묶어라. 같은 사건이 아니면 ` +
-    `묶지 말고 그 번호 혼자만 있는 그룹으로 둬라. 모든 번호는 정확히 하나의 그룹에만 속해야 한다.\n\n` +
+    `이적·계약·경질 등)을 각자 다른 제목으로 동시에 보도한 경우를 찾아라.\n\n` +
     `기사 목록:\n${list}\n\n` +
-    `반드시 아래 JSON 형식(그룹들의 배열, 각 그룹은 번호 배열)으로만 답하라. 설명이나 다른 텍스트는 ` +
-    `절대 넣지 마라.\n` +
-    `[[0,2,4],[1],[3]]`
+    `중복(2개 이상이 같은 사건)인 묶음만 번호 그룹으로 답하라. 중복이 없는 기사는 언급하지 마라. ` +
+    `중복이 하나도 없으면 빈 배열로 답하라. 반드시 아래 JSON 형식으로만 답하라. 설명이나 다른 ` +
+    `텍스트는 절대 넣지 마라.\n` +
+    `[[0,2,4],[7,9]]`
   );
 }
 
@@ -32,18 +39,20 @@ function parseResponse(text, count) {
   if (!Array.isArray(parsed) || !parsed.every((g) => Array.isArray(g))) return null;
 
   const seen = new Set();
+  const groups = [];
   for (const group of parsed) {
-    for (const i of group) {
-      if (typeof i !== "number" || i < 0 || i >= count || seen.has(i)) return null; // 형식이 이상하면 통째로 신뢰 안 함
-      seen.add(i);
-    }
+    if (group.length < 2) continue; // 싱글톤은 애초에 "중복 없음"이라 무시(모델이 실수로 넣었어도 무해)
+    const valid = group.every((i) => typeof i === "number" && i >= 0 && i < count && !seen.has(i));
+    if (!valid) continue; // 범위를 벗어나거나 이미 다른 그룹에 쓰인 번호가 섞인 그룹만 건너뛴다(통째로 무효 처리하지 않음)
+    group.forEach((i) => seen.add(i));
+    groups.push(group);
   }
-  if (seen.size !== count) return null; // 빠진 번호가 있으면 신뢰 안 함
-  return parsed;
+  return groups;
 }
 
-// items: 그룹핑할 아이템 배열({title}). 반환값은 인덱스 그룹 배열([[0,2,4],[1],[3]])이거나,
-// 실패 시 null(호출부가 "그룹핑 없음 = 전부 유지"로 처리).
+// items: 그룹핑할 아이템 배열({title}). 반환값은 "중복 그룹"만 담은 인덱스 배열([[0,2,4],[7,9]],
+// 언급 안 된 인덱스는 전부 중복 없음)이거나, 호출 자체가 실패하면 null(호출부가 "그룹핑 없음 =
+// 전부 유지"로 처리).
 export async function clusterDuplicateStoriesWithLlm(env, items) {
   if (!env.ANTHROPIC_API_KEY || items.length < 2) return null;
 
@@ -57,7 +66,7 @@ export async function clusterDuplicateStoriesWithLlm(env, items) {
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 1500,
+        max_tokens: 2000,
         messages: [{ role: "user", content: buildPrompt(items) }],
       }),
     });
