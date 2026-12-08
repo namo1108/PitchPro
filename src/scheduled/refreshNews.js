@@ -6,6 +6,7 @@ import { buildNewsClassifier, leagueCodeOptions } from "../lib/newsClassifier.js
 import { classifyNewsWithLlm } from "../lib/newsLlmClassifier.js";
 import { summarizeBreakingNewsWithLlm } from "../lib/newsBreakingSummary.js";
 import { filterFootballTopicWithLlm } from "../lib/newsTopicFilter.js";
+import { clusterDuplicateStoriesWithLlm } from "../lib/newsDuplicateCluster.js";
 import { broadcastPush } from "../lib/subscriptions.js";
 
 // BBC 피드 자체가 같은 기사를 카테고리 중복 등의 이유로 두 번씩 내려줄 때가 있어(link 기준 실제 확인됨),
@@ -134,11 +135,39 @@ export async function refreshNews(env) {
     allNormalized = allNormalized.filter((n) => !dropLinks.has(n.link));
   }
 
+  // 여러 매체가 같은 사건(감독 경질, 이적 등)을 1~2시간 안에 거의 같은 제목으로 동시 보도하면
+  // (newsDuplicateCluster.js 설명 참고, 2026-12-08 - "정정용 감독" 기사 5개가 하단 배너를 전부
+  // 차지해서 "차두리 감독" 등 다른 소식이 안 보이던 제보) 가장 최신 기사 하나만 남기고 나머지는
+  // 뺀다 - 이적/오피셜 쪽에서만 반복되는 문제라 이 쪽 후보만 추린다.
+  const transferCandidates = allNormalized.filter((n) => isTransferNews(n.title));
+  const duplicateGroups = await clusterDuplicateStoriesWithLlm(env, transferCandidates).catch(() => null);
+  if (duplicateGroups) {
+    const dropLinks = new Set();
+    for (const group of duplicateGroups) {
+      if (group.length < 2) continue;
+      const groupItems = group.map((i) => transferCandidates[i]);
+      const keep = groupItems.reduce((a, b) => (new Date(b.pubDate || 0) > new Date(a.pubDate || 0) ? b : a));
+      for (const item of groupItems) {
+        if (item.link !== keep.link) dropLinks.add(item.link);
+      }
+    }
+    if (dropLinks.size) allNormalized = allNormalized.filter((n) => !dropLinks.has(n.link));
+  }
+
   // 속보/단독(또는 무거운 오피셜) 기사만 따로 추려서, 영어 원문이거나 건조한 제목이라도 한국어
   // 2~3문장 요약(번역 겸)을 붙여둔다 - "판결문내용 영문 같은거는 한글로 번역해서... 보기 편하게"
   // 요청(2026-12-07). 평소엔 하루 몇 건 안 되니 매 새로고침마다 호출해도 부담이 적다. 위 설명대로
   // "최근 40개"가 아니라 이번에 받아온 전체에서 찾는다.
-  const breakingCandidates = allNormalized.filter((n) => isBreakingNews(n.title));
+  const breakingCandidatesRaw = allNormalized.filter((n) => isBreakingNews(n.title));
+  // "축구랑 관계없는 건 속보로 내보내지 말아줘"(2026-12-08, interfootball 소스의 연예 기사
+  // "[단독] '라이어' 장인섭..."이 [단독] 태그만 보고 속보로 잘못 떠서 전체 발송까지 나간 사례로
+  // 발견) - 위의 일반 40개 풀 필터는 interfootball 소스 전체(~50개)를 한 번에 배치 호출해서 실패하면
+  // 그 사이클은 통째로 안 걸러지는데, 속보는 전체 사용자에게 실제 푸시가 나가는 만큼 더 확실히
+  // 막아야 해서 실제로 속보 태그가 붙은 후보만 다시 한번(소스 무관하게) 확인한다.
+  const breakingTopicFlags = await filterFootballTopicWithLlm(env, breakingCandidatesRaw).catch(() => null);
+  const breakingCandidates = breakingTopicFlags
+    ? breakingCandidatesRaw.filter((n, i) => breakingTopicFlags[i] !== false)
+    : breakingCandidatesRaw;
   const breakingSummaries = await summarizeBreakingNewsWithLlm(env, breakingCandidates).catch(() => null);
   const breakingWithSummary = breakingCandidates.map((n, i) => ({
     ...n,
