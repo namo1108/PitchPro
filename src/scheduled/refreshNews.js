@@ -117,6 +117,28 @@ async function updateBreakingNewsStore(env, freshItems) {
   return { items: finalItems, newlyDetected: toBroadcast };
 }
 
+// 매 사이클마다 "이번에 받아온 것"으로 news:v1을 통째로 덮어쓰면, RSS 피드 자체가 보여주는
+// "최신 N개" 창에서 한 기사가 밀려나는 순간 영원히 사라진다(속보처럼 KV에 따로 누적 보관하지
+// 않는 한) - "뉴스가 누적이 안되고 하루 지나면 사라지는 것 같다" 제보(2026-12-08)로 발견. 속보
+// 보관(updateBreakingNewsStore)과 같은 방식으로, 이번 사이클에서 분류까지 끝난 새 기사를 이전
+// 저장분과 link 기준으로 합쳐 누적하고, pubDate 기준 보관기간을 넘었거나 개수 상한을 넘는 것만
+// 쳐낸다.
+const NEWS_RETENTION_MS = 3 * 24 * 60 * 60 * 1000; // 3일
+const MAX_STORED_NEWS_ITEMS = 300;
+
+async function accumulateNewsStore(env, freshItems) {
+  const prevItems = (await getJSON(env, KV_KEYS.news))?.items || [];
+  const byLink = new Map(prevItems.map((n) => [n.link, n]));
+  // 다시 보인 기사는 최신 분류 결과로 덮어쓴다(리그/속보/이적 판정이 바뀔 수 있어서).
+  for (const n of freshItems) byLink.set(n.link, n);
+
+  const now = Date.now();
+  return [...byLink.values()]
+    .filter((n) => now - new Date(n.pubDate || 0).getTime() < NEWS_RETENTION_MS)
+    .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
+    .slice(0, MAX_STORED_NEWS_ITEMS);
+}
+
 export async function refreshNews(env) {
   const [raw, classify] = await Promise.all([fetchAllNewsFeeds(), buildNewsClassifier(env)]);
   let allNormalized = raw.map(normalizeNewsItem).filter((n) => n.title && n.link);
@@ -223,6 +245,7 @@ export async function refreshNews(env) {
   });
 
   if (news.length > 0) {
-    await putJSON(env, KV_KEYS.news, { items: news, breakingItems: persistedBreaking, lastUpdated: new Date().toISOString() });
+    const accumulatedNews = await accumulateNewsStore(env, news);
+    await putJSON(env, KV_KEYS.news, { items: accumulatedNews, breakingItems: persistedBreaking, lastUpdated: new Date().toISOString() });
   }
 }
