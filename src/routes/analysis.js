@@ -1,6 +1,6 @@
 import { json } from "../lib/http.js";
 import { getJSON, putJSON } from "../lib/kv.js";
-import { KV_KEYS, COMPETITIONS, findCompetition, YOUTH_OR_WOMEN_TEAM_NAME_PATTERN } from "../lib/config.js";
+import { KV_KEYS, findCompetition } from "../lib/config.js";
 import * as apiFootball from "../sources/apiFootball.js";
 import { normalizeFixture, normalizeInjuries } from "../adapters/apiFootballAdapter.js";
 import { buildMatchAnalysis } from "../lib/analysis.js";
@@ -13,9 +13,10 @@ import { fetchTeamRank, KLEAGUE_SITE_TEAM_ID_TO_APIFOOTBALL_ID } from "../schedu
 // v18: 조 인원이 적은(네이션스리그 등 4팀 조) 경기에서 "4위인데 상위권"처럼 잘못 말하던 순위
 // 문구를 고치고 순위 그래프(standings)를 응답에 추가했다(2026-11-15) - 예전 캐시가 TTL(3시간) 동안
 // 남아있으면 고친 문구가 바로 반영되지 않으니 버전을 올려 즉시 새로 계산되게 한다.
-// v19: 코파 이탈리아(CIT)를 featured 대회에 추가(2026-12-09) - FEATURED_CODES가 바뀌었으니 예전
-// 캐시를 그대로 두면 다음 TTL(3시간)까지 새 대회가 안 보인다.
-const ANALYSIS_CACHE_KEY = "analysis:v19";
+// v20: "경기가 다 안나오는데 다 나오게 해줘"(2026-12-09) - 주요 대회(featured)로만 좁혔던 선정
+// 필터를 없애서 그 날 있는 경기는 대회 상관없이 전부 카드로 만들게 바꿨다. 예전 캐시는 featured가
+// 아닌 대회를 아예 링크 전용으로 담아둬서, TTL(3시간)이 끝나기 전엔 새로 추가된 경기들이 안 보인다.
+const ANALYSIS_CACHE_KEY = "analysis:v20";
 // 사전 갱신 크론 주기(scheduled/index.js)의 2배로 넉넉하게 잡아서, 쿼터가 빡빡해 사전 갱신 틱이
 // 한 번 건너뛰어져도(isQuotaTight) 다음 틱 전에 캐시가 만료되지 않게 한다(사용자 제보: "AI 분석
 // 열 때 딜레이가 있다" - 콜드캐시로 직접 계산을 떠맡는 순간이 그 지연이다).
@@ -23,35 +24,30 @@ const ANALYSIS_CACHE_KEY = "analysis:v19";
 // 비용도 그만큼 커져서 - 사전 갱신 주기를 1시간 -> 90분으로 늘려 하루 총 호출량을 상쇄했다
 // (기존 60분 주기/120분 TTL과 같은 "TTL = 주기 x 2" 비율 유지).
 const ANALYSIS_CACHE_TTL_SECONDS = 10800; // 180분
-// 2026-10-17 사용자 요청으로 20 -> 40 (5대리그+챔스+MLS+K리그+AFC챔스1·2를 매치데이에 다 보여달라는
-// 요청 - 20장으론 MLS 하루치만으로도 슬롯이 꽉 찼었음). 카드당 최대 6콜 x 40장 = 240콜/갱신 + 링크
-// 전용 최대 12콜 ≈ 252콜/갱신, 90분 주기면 하루 최대 약 4,000콜 - 지금은 Ultra 플랜(일일 75,000)이라
-// 여유 충분(기존 Pro 플랜 기준 계산은 더 이상 유효하지 않음, project_pitchpro_ratelimit_tradeoffs 참고).
-const MAX_CARDS = 40;
+// 2026-10-17: 20 -> 40(5대리그+챔스+MLS+K리그+AFC챔스1·2를 매치데이에 다 보여달라는 요청).
+// 2026-12-09: 40 -> 150("경기가 다 안나오는데 다 나오게 해줘... 생략된 경기들이 많아" - 이제
+// featured 제한 없이 그 날 있는 모든 대회의 경기를 분석 대상으로 삼으니, 평소엔 150장 안에
+// 그 날 전체 경기가 다 들어가고도 여유가 있다. 카드당 최대 6콜 x 150장 = 900콜/갱신 + 링크 전용
+// 최대 12콜 ≈ 912콜/갱신, 90분 주기면 하루 최대 약 14,600콜 - Ultra 플랜(일일 75,000)이라 여유
+// 충분하고, 쿼터가 빡빡한 날은 isQuotaTight가 갱신 자체를 건너뛰는 안전장치가 이미 있다
+// (project_pitchpro_ratelimit_tradeoffs 참고).
+const MAX_CARDS = 150;
 const MAX_LINK_ONLY = 12;
 const CONCURRENCY = 6;
 
-// AI 분석은 주요 대회(config.js의 featured: true)만 만든다 - 팀당 조회 비용이 커서 전체 대회를
-// 다 계산할 수 없다. 그 외 리그/컵대회/친선경기는 문구를 억지로 만들지 않고 경기 목록에만 링크로
-// 노출한다(handleAnalysis 하단 참고).
-// 2026-08-29 사용자 요청 - 스포츠토토가 실제로 다루는 대회 위주로 좁혔다(5대리그/챔스/유로파/
-// 컨퍼런스/AFC챔스1·2/코리아컵/FA컵/카라바오컵 + K리그1·2). K3/K4/J리그/월드컵/유로/아시안컵은
-// featured에서 뺐다(config.js 참고) - 몇 년에 한 번뿐인 국가대표 대회거나 토토 대상이 아님.
-// 노출 슬롯이 몇 개뿐이라, 시간순으로만 뽑으면 그날 하필 빨리 킥오프하는 대회가 슬롯을 차지하고
-// 정작 K리그가 밀려날 수 있어 "중요도 티어" 순으로 먼저 정렬한 뒤 같은 티어 안에서만 시간순으로 줄을 세운다.
+// 선정 "우선순위" 티어 - 후보가 MAX_CARDS보다 많을 때만(평소엔 거의 안 걸림) 누굴 먼저 끼워줄지
+// 정하는 순서다. 시간순으로만 뽑으면 그날 하필 빨리 킥오프하는 대회가 슬롯을 차지하고 정작 K리그가
+// 밀려날 수 있어 "중요도 티어" 순으로 먼저 정렬한 뒤 같은 티어 안에서만 시간순으로 줄을 세운다.
 // 0티어: K리그. 1티어: 챔피언스리그/AFC챔스 엘리트/5대리그/MLS. 2티어: 유로파(컨퍼런스)리그/
 // AFC챔스투/코리아컵/FA컵/카라바오컵/코파 이탈리아. 3티어: 국가대표 친선경기/네이션스리그
-// (2026-09-25 사용자 요청으로 AI 분석 대상에 추가) - 슬롯이 부족할 때 클럽 대회보다 뒤로 밀리게
-// 가장 낮은 티어로 둔다. MLS는 2026-10-17 사용자 요청으로 1티어에 추가(5대리그/챔스/AFC챔스와
-// 같은 급의 "주요 리그"). 코파 이탈리아는 2026-12-09 사용자 요청으로 2티어에 추가(FA컵/카라바오컵과
-// 같은 급의 유럽 국내컵대회).
+// (2026-09-25 사용자 요청으로 AI 분석 대상에 추가). 티어에 없는 대회(K3/K4/하위리그 등)는
+// analysisTierRank()가 가장 낮은 우선순위로 취급한다.
 const AI_ANALYSIS_TIERS = [
   ["KL1", "KL2"],
   ["CL", "ACL", "PL", "PD", "BL1", "SA", "FL1", "MLS"],
   ["EL", "ECL", "ACL2", "KFA", "FA", "EFL", "CIT"],
   ["INTFRIENDLY", "UNL", "CNL"],
 ];
-const FEATURED_CODES = new Set(COMPETITIONS.filter((c) => c.featured).map((c) => c.code));
 
 // routes/matches.js의 같은 이름 헬퍼와 동일 - 날짜 "경계"를 한국 시간 기준으로 맞추기 위함
 // (UTC 자정 기준으로 자르면 한국 기준 오전 경기가 전날로 새는 문제가 생김).
@@ -191,29 +187,12 @@ export async function buildAnalysis(env) {
     .filter((m) => ["SCHEDULED", "TIMED"].includes(m.status))
     .filter((m) => horizonDates.has(toKstDateString(m.utcDate)));
 
-  // INTFRIENDLY(API-Football league=10 "Friendlies")는 성인 남자 대표팀뿐 아니라 유소년/여자대표팀
-  // 경기까지 다 섞여 온다 - 그대로 두면 카드 슬롯이 "Poland U17 vs Czechia U17" 같은 경기로 채워지고
-  // 정작 성인 국가대표 친선경기가 밀려난다(국가대표 친선경기를 AI 분석에 추가하면서 발견, 2026-09-25).
-  // UNL/CNL은 애초에 API-Football 리그 ID 자체가 성인 남자부만 가리켜서 이 필터가 필요 없다.
-  const isYouthOrWomenFriendly = (m) =>
-    m.competition.code === "INTFRIENDLY" &&
-    (YOUTH_OR_WOMEN_TEAM_NAME_PATTERN.test(m.homeTeam.name || "") || YOUTH_OR_WOMEN_TEAM_NAME_PATTERN.test(m.awayTeam.name || ""));
-
-  // FA컵(FA)은 하위리그(League One/Two, 내셔널리그 등) 아마추어~세미프로 구단까지 다 참가해서,
-  // 초반 라운드엔 한 매치데이에 수십 경기가 몰린다 - 그대로 두면 카드 슬롯을 FA컵이 독점해서 정작
-  // 다른 리그 경기가 밀려난다(2026-10-17 사용자 제보 - "FA컵 때문에 다른 리그 경기가 안 나와").
-  // 두 팀 중 하나라도 지금 프리미어리그 소속(PL 순위표에 있음)일 때만 "주요 경기"로 쳐준다.
-  const plTeamIds = new Set(
-    (standingsBlob?.byCode?.PL?.standings || []).flatMap((g) => g.table || []).map((row) => row.team.id)
-  );
-  const isMinorFaCupMatch = (m) => m.competition.code === "FA" && !plTeamIds.has(m.homeTeam.id) && !plTeamIds.has(m.awayTeam.id);
-
-  // 2026-10-17 사용자 요청("오전 경기가 앞으로 오고 시간 순서대로") - 중요도 티어는 "슬롯이 40개뿐인데
-  // 후보가 더 많을 때 누굴 먼저 끼워줄지" 고르는 데만 쓰고, 실제로 화면에 보여주는 순서는 날짜 -> 시각
-  // 순수 시간순으로 다시 정렬한다. 즉 "어떤 경기가 뽑히는지"는 여전히 중요도가 좌우하지만(K리그가
-  // FA컵 하위리그 경기에 밀려나지 않게), "뽑힌 경기들을 어떤 순서로 보여줄지"는 시간순이다.
+  // "경기가 다 안나오는데 다 나오게 해줘... 생략된 경기들이 많아"(2026-12-09 요청) - 예전엔 비용
+  // 때문에 주요 대회(featured)로만 좁혔었는데, 쿼터 여유가 생겨서 그 날 있는 경기는 대회 상관없이
+  // 전부 분석 카드로 만든다(linkOnly는 이제 MAX_CARDS조차 넘치는 극단적인 날의 안전장치일 뿐).
+  // 중요도 티어는 "후보가 MAX_CARDS보다 많을 때 누굴 먼저 끼워줄지"만 정하고, 화면 표시 순서는
+  // 날짜 -> 시각 순수 시간순으로 다시 정렬한다(2026-10-17 요청, "오전 경기가 앞으로").
   const bySelectionPriority = withinHorizon
-    .filter((m) => FEATURED_CODES.has(m.competition.code) && !isYouthOrWomenFriendly(m) && !isMinorFaCupMatch(m))
     .sort((a, b) => {
       const dateDiff = toKstDateString(a.utcDate).localeCompare(toKstDateString(b.utcDate));
       if (dateDiff !== 0) return dateDiff;
@@ -223,9 +202,11 @@ export async function buildAnalysis(env) {
     .slice(0, MAX_CARDS);
   const upcoming = bySelectionPriority.slice().sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate));
 
-  // 주요 대회가 아닌 리그/컵대회/친선경기는 분석 문구 없이, 경기 상세로 넘어가는 링크 목록으로만 보여준다.
+  // MAX_CARDS를 넉넉히 잡아둬서 평소엔 여기 걸릴 일이 거의 없다 - 그래도 월드컵처럼 하루에 경기가
+  // 극단적으로 몰리는 날을 위한 안전장치로, 상한을 넘긴 나머지만 분석 문구 없이 링크로 보여준다.
+  const selectedIds = new Set(upcoming.map((m) => m.id));
   const linkOnly = withinHorizon
-    .filter((m) => !FEATURED_CODES.has(m.competition.code))
+    .filter((m) => !selectedIds.has(m.id))
     .sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate))
     .slice(0, MAX_LINK_ONLY)
     .map((m) => ({
