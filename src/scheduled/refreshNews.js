@@ -6,6 +6,7 @@ import { buildNewsClassifier, leagueCodeOptions } from "../lib/newsClassifier.js
 import { classifyNewsWithLlm } from "../lib/newsLlmClassifier.js";
 import { summarizeBreakingNewsWithLlm } from "../lib/newsBreakingSummary.js";
 import { filterFootballTopicWithLlm } from "../lib/newsTopicFilter.js";
+import { filterImportantOfficialNewsWithLlm } from "../lib/newsOfficialImportance.js";
 import { clusterDuplicateStoriesWithLlm } from "../lib/newsDuplicateCluster.js";
 import { broadcastPush } from "../lib/subscriptions.js";
 
@@ -55,16 +56,19 @@ function isTransferNews(title) {
 // "브레이킹뉴스/단독처럼 엄청엄청 중요한 건 팝업으로 띄워달라"는 요청(2026-12-07) - 국내 스포츠
 // 매체들이 관례적으로 제목 맨 앞에 붙이는 "[속보]"/"[단독]" 태그를 기본 신호로 쓴다. 본문 중간에
 // "단독"이 들어간 일반 기사까지 잡으면("A매치를 단독으로 치렀다" 등) 오탐이 너무 많아지니 제목 맨
-// 앞 태그만 본다 - transfer 키워드 때 겪은 것과 같은 이유로 보수적으로 간다.
+// 앞 태그만 본다 - transfer 키워드 때 겪은 것과 같은 이유로 보수적으로 간다. [속보]/[단독]은 그
+// 자체로 확정이라 더 판단할 필요가 없다.
 const BREAKING_NEWS_TAG = /^\[(속보|단독)\]/;
-// "오피셜이어도 이런 건 속보지"(2026-12-07, 맨시티 판결문 공개 기사 사례) - 모든 [오피셜]을 다
-// 속보로 보면 이적 성사/시상식 같은 흔한 오피셜까지 전부 팝업으로 떠서 오히려 성가셔진다. 판결/징계
-// 처럼 실제로 무겁고 파급력 있는 사안일 때만 [오피셜] 태그에 추가로 반응한다.
+function isDefiniteBreakingNews(title) {
+  return BREAKING_NEWS_TAG.test(title);
+}
+// "[오피셜]" 태그는 이적 성사부터 시상식 포토 캡션까지 뭐든 다 붙는 흔한 태그라, 혼자선 속보로
+// 못 보고 일단 "후보"로만 잡는다 - 실제로 중요한지는 newsOfficialImportance.js의 LLM 판단에
+// 맡긴다("판단해서 진짜 중요한거 같은 오피셜(감독/영입/징계/계약해지/승격/강등/PO)만" 요청,
+// 2026-12-09 - 예전엔 판결/징계 같은 무거운 키워드 정규식만 통과시켰었음).
 const BREAKING_OFFICIAL_PREFIX = /^\[오피셜\]/;
-const BREAKING_OFFICIAL_KEYWORDS = /판결|결정문|징계|제재|강등|몰수패|실격|기소|소송|승부조작|자격정지|퇴출|해체/;
-function isBreakingNews(title) {
-  if (BREAKING_NEWS_TAG.test(title)) return true;
-  return BREAKING_OFFICIAL_PREFIX.test(title) && BREAKING_OFFICIAL_KEYWORDS.test(title);
+function isOfficialCandidate(title) {
+  return BREAKING_OFFICIAL_PREFIX.test(title);
 }
 
 // "하단 배너 이적시장이랑 팝업은 작동을 안하는거 같은데"(2026-12-07) 제보로 확인한 문제: 속보 판정을
@@ -176,20 +180,33 @@ export async function refreshNews(env) {
     if (dropLinks.size) allNormalized = allNormalized.filter((n) => !dropLinks.has(n.link));
   }
 
-  // 속보/단독(또는 무거운 오피셜) 기사만 따로 추려서, 영어 원문이거나 건조한 제목이라도 한국어
-  // 2~3문장 요약(번역 겸)을 붙여둔다 - "판결문내용 영문 같은거는 한글로 번역해서... 보기 편하게"
-  // 요청(2026-12-07). 평소엔 하루 몇 건 안 되니 매 새로고침마다 호출해도 부담이 적다. 위 설명대로
-  // "최근 40개"가 아니라 이번에 받아온 전체에서 찾는다.
-  const breakingCandidatesRaw = allNormalized.filter((n) => isBreakingNews(n.title));
+  // 속보/단독(또는 "진짜 중요한" 오피셜) 기사만 따로 추려서, 영어 원문이거나 건조한 제목이라도
+  // 한국어 2~3문장 요약(번역 겸)을 붙여둔다 - "판결문내용 영문 같은거는 한글로 번역해서... 보기
+  // 편하게" 요청(2026-12-07). 평소엔 하루 몇 건 안 되니 매 새로고침마다 호출해도 부담이 적다. 위
+  // 설명대로 "최근 40개"가 아니라 이번에 받아온 전체에서 찾는다.
+  const breakingCandidatesRaw = allNormalized.filter((n) => isDefiniteBreakingNews(n.title) || isOfficialCandidate(n.title));
   // "축구랑 관계없는 건 속보로 내보내지 말아줘"(2026-12-08, interfootball 소스의 연예 기사
   // "[단독] '라이어' 장인섭..."이 [단독] 태그만 보고 속보로 잘못 떠서 전체 발송까지 나간 사례로
   // 발견) - 위의 일반 40개 풀 필터는 interfootball 소스 전체(~50개)를 한 번에 배치 호출해서 실패하면
   // 그 사이클은 통째로 안 걸러지는데, 속보는 전체 사용자에게 실제 푸시가 나가는 만큼 더 확실히
   // 막아야 해서 실제로 속보 태그가 붙은 후보만 다시 한번(소스 무관하게) 확인한다.
   const breakingTopicFlags = await filterFootballTopicWithLlm(env, breakingCandidatesRaw).catch(() => null);
-  const breakingCandidates = breakingTopicFlags
+  const topicFilteredCandidates = breakingTopicFlags
     ? breakingCandidatesRaw.filter((n, i) => breakingTopicFlags[i] !== false)
     : breakingCandidatesRaw;
+
+  // [오피셜] 후보만 "진짜 중요한지" LLM 판단을 거친다 - [속보]/[단독]은 이미 확정이라 그대로 둔다.
+  // 판단 실패/불가(null)는 "중요하지 않음"으로 처리해 이번 사이클엔 푸시를 보류한다(newsOfficialImportance.js
+  // 설명 참고) - 같은 기사가 다음 사이클에 다시 판정받을 기회가 있다.
+  const officialOnly = topicFilteredCandidates.filter((n) => !isDefiniteBreakingNews(n.title));
+  const importanceFlags = await filterImportantOfficialNewsWithLlm(env, officialOnly).catch(() => null);
+  const importantOfficialLinks = new Set(
+    officialOnly.filter((n, i) => importanceFlags?.[i] === true).map((n) => n.link)
+  );
+  const breakingCandidates = topicFilteredCandidates.filter(
+    (n) => isDefiniteBreakingNews(n.title) || importantOfficialLinks.has(n.link)
+  );
+
   const breakingSummaries = await summarizeBreakingNewsWithLlm(env, breakingCandidates).catch(() => null);
   const breakingWithSummary = breakingCandidates.map((n, i) => ({
     ...n,
@@ -198,6 +215,10 @@ export async function refreshNews(env) {
   }));
   const { items: persistedBreaking, newlyDetected } = await updateBreakingNewsStore(env, breakingWithSummary);
   const summaryByLink = new Map(breakingWithSummary.map((n) => [n.link, n.breakingSummary]));
+  // 아래 news.map()의 "isBreakingNews" 배지도 이 최종 확정 목록(링크 기준)과 똑같이 맞춰야 한다 -
+  // isOfficialCandidate(title)만으로 다시 판단하면 LLM이 "중요하지 않음"으로 거른 오피셜까지
+  // 다시 배지가 붙어버린다.
+  const finalBreakingLinks = new Set(breakingWithSummary.map((n) => n.link));
 
   // "중요한 소식은 이제부터 전체 사용자에게 강제로 쏴달라"는 요청(2026-12-07) - 매 새로고침마다
   // 재처리되는 전체 목록이 아니라 이번에 새로 처음 감지된 것만 보낸다(newlyDetected 참고). 한 건
@@ -233,7 +254,7 @@ export async function refreshNews(env) {
     const llmCode = llmCodes?.[i];
     const classified = llmCode && labelByCode[llmCode] ? { leagueCode: llmCode, leagueLabel: labelByCode[llmCode] } : classify(`${n.title} ${n.description}`);
     const leagueEmblem = classified?.leagueCode ? findCompetition(classified.leagueCode)?.emblem || null : null;
-    const breaking = isBreakingNews(n.title);
+    const breaking = finalBreakingLinks.has(n.link);
     return {
       ...n,
       ...classified,
