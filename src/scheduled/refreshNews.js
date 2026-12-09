@@ -7,6 +7,7 @@ import { classifyNewsWithLlm } from "../lib/newsLlmClassifier.js";
 import { summarizeBreakingNewsWithLlm } from "../lib/newsBreakingSummary.js";
 import { filterFootballTopicWithLlm } from "../lib/newsTopicFilter.js";
 import { filterImportantOfficialNewsWithLlm } from "../lib/newsOfficialImportance.js";
+import { fetchArticleImages } from "../lib/newsImageFetch.js";
 import { clusterDuplicateStoriesWithLlm } from "../lib/newsDuplicateCluster.js";
 import { broadcastPush } from "../lib/subscriptions.js";
 
@@ -130,8 +131,7 @@ async function updateBreakingNewsStore(env, freshItems) {
 const NEWS_RETENTION_MS = 3 * 24 * 60 * 60 * 1000; // 3일
 const MAX_STORED_NEWS_ITEMS = 300;
 
-async function accumulateNewsStore(env, freshItems) {
-  const prevItems = (await getJSON(env, KV_KEYS.news))?.items || [];
+async function accumulateNewsStore(freshItems, prevItems) {
   const byLink = new Map(prevItems.map((n) => [n.link, n]));
   // 다시 보인 기사는 최신 분류 결과로 덮어쓴다(리그/속보/이적 판정이 바뀔 수 있어서).
   for (const n of freshItems) byLink.set(n.link, n);
@@ -143,8 +143,19 @@ async function accumulateNewsStore(env, freshItems) {
     .slice(0, MAX_STORED_NEWS_ITEMS);
 }
 
+// bbc/donga는 RSS 자체에 이미지 필드가 있지만(newsAdapter.js), 나머지 5개 국내 매체는 RSS에
+// 이미지가 전혀 없어서(실측 확인) 썸네일이 안 뜬다("뉴스 기사들 사진도 나오게 해줘" 요청,
+// 2026-12-09) - 이 소스들만 기사 원문에서 og:image를 긁어온다(newsImageFetch.js 참고).
+const IMAGELESS_SOURCES = new Set(["interfootball", "footballist", "besteleven", "khan", "sportsnous"]);
+// 한 사이클에 너무 많은 기사 페이지를 한꺼번에 긁으면(배포 직후 캐시가 비어있는 경우 등) 갱신
+// 자체가 느려질 수 있어 상한을 둔다 - 이미 긁은 기사는 누적 저장소에 이미지가 남아있어 다음부터는
+// 다시 안 긁으니, 평소엔 새로 들어온 몇 개만 걸린다.
+const MAX_IMAGE_FETCHES_PER_CYCLE = 30;
+
 export async function refreshNews(env) {
-  const [raw, classify] = await Promise.all([fetchAllNewsFeeds(), buildNewsClassifier(env)]);
+  const [raw, classify, prevNewsBlob] = await Promise.all([fetchAllNewsFeeds(), buildNewsClassifier(env), getJSON(env, KV_KEYS.news)]);
+  const prevNewsItems = prevNewsBlob?.items || [];
+  const prevImageByLink = new Map(prevNewsItems.filter((n) => n.image).map((n) => [n.link, n.image]));
   let allNormalized = raw.map(normalizeNewsItem).filter((n) => n.title && n.link);
 
   // 인터풋볼만 축구 아닌 기사(야구/테니스/연예 등)가 섞여 온다(newsTopicFilter.js 설명 참고) - 그
@@ -242,6 +253,13 @@ export async function refreshNews(env) {
     40
   );
 
+  // 이미지가 없는 소스의 새 기사만 골라 원문에서 og:image를 긁어온다 - 누적 저장소(prevImageByLink)에
+  // 이미 있는 기사는 다시 안 긁는다.
+  const needsImageFetch = deduped
+    .filter((n) => !n.image && IMAGELESS_SOURCES.has(n.source) && !prevImageByLink.has(n.link))
+    .slice(0, MAX_IMAGE_FETCHES_PER_CYCLE);
+  const fetchedImageByLink = needsImageFetch.length ? await fetchArticleImages(needsImageFetch) : new Map();
+
   // LLM으로 한 번에 분류를 시도하고(2026-11-28 - 키워드 매칭보다 축약어/암시적 표현을 훨씬 잘
   // 잡는다), 기사별로 LLM이 못 맡혔거나 호출 자체가 실패했으면 기존 키워드 분류로 대체한다 - 이
   // 기능 하나 때문에 리그 배지가 아예 안 뜨는 일은 없게 한다.
@@ -255,9 +273,11 @@ export async function refreshNews(env) {
     const classified = llmCode && labelByCode[llmCode] ? { leagueCode: llmCode, leagueLabel: labelByCode[llmCode] } : classify(`${n.title} ${n.description}`);
     const leagueEmblem = classified?.leagueCode ? findCompetition(classified.leagueCode)?.emblem || null : null;
     const breaking = finalBreakingLinks.has(n.link);
+    const image = n.image || prevImageByLink.get(n.link) || fetchedImageByLink.get(n.link) || null;
     return {
       ...n,
       ...classified,
+      image,
       leagueEmblem,
       isTransferNews: isTransferNews(n.title),
       isBreakingNews: breaking,
@@ -266,7 +286,7 @@ export async function refreshNews(env) {
   });
 
   if (news.length > 0) {
-    const accumulatedNews = await accumulateNewsStore(env, news);
+    const accumulatedNews = await accumulateNewsStore(news, prevNewsItems);
     await putJSON(env, KV_KEYS.news, { items: accumulatedNews, breakingItems: persistedBreaking, lastUpdated: new Date().toISOString() });
   }
 }
