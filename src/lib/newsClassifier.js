@@ -26,6 +26,9 @@ const LEAGUE_KEYWORDS = [
   { code: "KL2", label: "K리그2", keywords: ["k리그2", "k리그 2", "k league 2"] },
   { code: "WC", label: "월드컵", keywords: ["world cup", "월드컵"] },
   { code: "ACL", label: "AFC챔피언스리그", keywords: ["afc champions league", "아시아챔피언스리그", "afc 챔피언스리그"] },
+  // 오현규(베식타스) 이적 이후 관련 기사가 늘었는데 추적 코드가 없어서, 기사에 같이 언급되는 다른
+  // 리그(세리에A 등) 쪽으로 잘못 분류되던 문제(2026-12-09 제보) - 전용 코드를 추가한다.
+  { code: "TUR", label: "튀르키예 쉬페르리그", keywords: ["süper lig", "super lig", "쉬페르리그", "튀르키예 1부"] },
 ];
 
 // 영문 기사(BBC)가 흔히 쓰는 팀 축약/별칭(Man Utd, Spurs 등)과 한국 매체가 흔히 쓰는 한글 표기를
@@ -48,6 +51,7 @@ const BIG_CLUB_ALIASES = [
   { code: "SA", keywords: ["ac milan", "ac밀란", "ac 밀란"] },
   { code: "SA", keywords: ["napoli", "나폴리"] },
   { code: "FL1", keywords: ["paris saint-germain", "psg", "파리생제르맹", "파리 생제르맹"] },
+  { code: "TUR", keywords: ["beşiktaş", "besiktas", "베식타스"] },
 ];
 
 const LEAGUE_LABEL_BY_CODE = Object.fromEntries(LEAGUE_KEYWORDS.map((l) => [l.code, l.label]));

@@ -37,7 +37,7 @@ const LEAGUE_GROUPS = [
   { title: "세리에 A", codes: ["SA"], theme: "sa" },
   { title: "리그앙", codes: ["FL1"], theme: "fl1" },
   { title: "MLS", codes: ["MLS"], theme: "mls" },
-  { title: "유럽 기타", codes: ["DED", "PPL", "ELC", "NOR", "DEN", "SCO"] },
+  { title: "유럽 기타", codes: ["DED", "PPL", "ELC", "NOR", "DEN", "SCO", "TUR"] },
   { title: "아시아", codes: ["J1", "J2", "J3"] },
   { title: "아메리카·기타", codes: ["BSA", "AUS", "KSA", "CHN"] },
 ];

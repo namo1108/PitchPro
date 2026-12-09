@@ -90,6 +90,11 @@ export const COMPETITIONS = [
   { code: "NOR", name: "노르웨이 1부", emblem: "https://media.api-sports.io/football/leagues/103.png", apiFootballLeagueId: 103, apiFootballSeason: 2026, transferWindows: [{ start: "01-01", end: "04-15" }, { start: "07-01", end: "08-10" }], realtime: false },
   { code: "DEN", name: "덴마크 1부", emblem: "https://media.api-sports.io/football/leagues/119.png", apiFootballLeagueId: 119, apiFootballSeason: 2026, transferWindows: EU_WINDOWS, realtime: false },
   { code: "SCO", name: "스코틀랜드 1부", emblem: "https://media.api-sports.io/football/leagues/179.png", apiFootballLeagueId: 179, apiFootballSeason: 2026, transferWindows: EU_WINDOWS, realtime: false },
+  // 추적 대회 목록에 없다 보니 오현규(베식타스) 관련 뉴스가 분류될 코드가 없어서, 기사 속에 같이
+  // 언급된 세리에A 선수(블라호비치) 쪽으로 리그 배지가 잘못 붙는 문제가 있었다(사용자 제보,
+  // 2026-12-09 - "터키리그가 로고가 세리아로 되어있어"). 순위표/뉴스 분류기(newsClassifier.js)에
+  // 팀 이름이 자동으로 들어가게 추가한다.
+  { code: "TUR", name: "튀르키예 쉬페르리그", emblem: "https://media.api-sports.io/football/leagues/203.png", apiFootballLeagueId: 203, apiFootballSeason: 2026, transferWindows: EU_WINDOWS, realtime: false },
   // 친선경기는 순위표/득점왕 개념이 없어 리그 탭에는 노출하지 않는다(경기 목록에는 그대로 나온다).
   { code: "FRIENDLY", name: "클럽 친선경기", emblem: "https://media.api-sports.io/football/leagues/667.png", apiFootballLeagueId: 667, apiFootballSeason: 2026, hideFromLeagueTab: true },
   // 호주는 남반구라 시즌(10월~5월)에 맞춰 시즌 개막 전(8~11월)/중반(1월) 두 창구를 쓴다.
