@@ -48,6 +48,8 @@ export const COMPETITIONS = [
   { code: "ACL", name: "AFC 챔피언스리그 엘리트", emblem: "https://media.api-sports.io/football/leagues/17.png", apiFootballLeagueId: 17, apiFootballSeason: 2026, hasBracket: true, featured: true },
   { code: "ACL2", name: "AFC 챔피언스리그 투", emblem: "https://media.api-sports.io/football/leagues/18.png", apiFootballLeagueId: 18, apiFootballSeason: 2026, hasBracket: true, featured: true },
   { code: "FA", name: "FA컵", emblem: "https://media.api-sports.io/football/leagues/45.png", apiFootballLeagueId: 45, apiFootballSeason: 2026, hasBracket: true, featured: true },
+  // "이탈리아컵도 AI 분석해줘" 요청(2026-12-09) - FA컵/EFL컵과 같은 급의 유럽 국내컵대회.
+  { code: "CIT", name: "코파 이탈리아", emblem: "https://media.api-sports.io/football/leagues/137.png", apiFootballLeagueId: 137, apiFootballSeason: 2026, hasBracket: true, featured: true },
   // WC/EC/ACUP는 국가대표 토너먼트라 몇 년에 한 번뿐이라(스포츠토토가 상시로 다루는 대회가 아님)
   // AI 분석 대상에서 뺐다(2026-08-29) - 리그 탭/경기 목록에는 그대로 나온다.
   { code: "WC", name: "World Cup", emblem: "/img/emblems/worldcup.jpg", apiFootballLeagueId: 1, apiFootballSeason: 2026, hasBracket: true },
