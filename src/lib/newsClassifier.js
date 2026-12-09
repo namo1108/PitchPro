@@ -24,7 +24,11 @@ const LEAGUE_KEYWORDS = [
   { code: "ECL", label: "컨퍼런스리그", keywords: ["conference league", "컨퍼런스리그"] },
   { code: "KL1", label: "K리그1", keywords: ["k리그1", "k리그 1", "k league 1"] },
   { code: "KL2", label: "K리그2", keywords: ["k리그2", "k리그 2", "k league 2"] },
-  { code: "WC", label: "월드컵", keywords: ["world cup", "월드컵"] },
+  // 바닥 "월드컵"만 보고 잡으면 "광주월드컵경기장"/"서울월드컵경기장"처럼 2002년 월드컵 때 지어진
+  // 경기장/공원 이름에도 다 걸려서, K리그 승강 플레이오프 기사(2차전 장소가 "광주월드컵경기장")
+  // 같은 게 월드컵 소식으로 잘못 분류됐다(2026-12-09 제보 - "월드컵이 아닌데 여기에 잘못된 기사가
+  // 많이 올라와있어"). 경기장/공원 이름으로 쓰인 경우만 제외한다.
+  { code: "WC", label: "월드컵", keywords: ["world cup", /월드컵(?!경기장|보조경기장|공원)/] },
   { code: "ACL", label: "AFC챔피언스리그", keywords: ["afc champions league", "아시아챔피언스리그", "afc 챔피언스리그"] },
   // 오현규(베식타스) 이적 이후 관련 기사가 늘었는데 추적 코드가 없어서, 기사에 같이 언급되는 다른
   // 리그(세리에A 등) 쪽으로 잘못 분류되던 문제(2026-12-09 제보) - 전용 코드를 추가한다.
@@ -69,7 +73,9 @@ const MIN_DYNAMIC_KEYWORD_LENGTH = 4;
 export async function buildNewsClassifier(env) {
   const index = [];
   for (const { code, label, keywords } of LEAGUE_KEYWORDS) {
-    for (const kw of keywords) index.push({ code, label, kw: kw.toLowerCase() });
+    // 보통은 평범한 부분 문자열 키워드지만, "월드컵"처럼 다른 고유명사(경기장 이름 등)에도 흔히
+    // 섞여 들어가는 경우만 정규식으로 예외를 준다(위 WC 항목 참고).
+    for (const kw of keywords) index.push(kw instanceof RegExp ? { code, label, re: kw } : { code, label, kw: kw.toLowerCase() });
   }
   for (const { code, keywords } of BIG_CLUB_ALIASES) {
     const label = LEAGUE_LABEL_BY_CODE[code];
@@ -96,8 +102,9 @@ export async function buildNewsClassifier(env) {
 
   return function classify(text) {
     const lower = text.toLowerCase();
-    for (const { code, label, kw } of index) {
-      if (lower.includes(kw)) return { leagueCode: code, leagueLabel: label };
+    for (const entry of index) {
+      const matched = entry.re ? entry.re.test(text) : lower.includes(entry.kw);
+      if (matched) return { leagueCode: entry.code, leagueLabel: entry.label };
     }
     return null;
   };
