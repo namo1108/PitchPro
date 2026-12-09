@@ -260,18 +260,34 @@ export async function refreshNews(env) {
     .slice(0, MAX_IMAGE_FETCHES_PER_CYCLE);
   const fetchedImageByLink = needsImageFetch.length ? await fetchArticleImages(needsImageFetch) : new Map();
 
-  // LLM으로 한 번에 분류를 시도하고(2026-11-28 - 키워드 매칭보다 축약어/암시적 표현을 훨씬 잘
-  // 잡는다), 기사별로 LLM이 못 맡혔거나 호출 자체가 실패했으면 기존 키워드 분류로 대체한다 - 이
-  // 기능 하나 때문에 리그 배지가 아예 안 뜨는 일은 없게 한다.
+  // LLM으로 한 번에 분류를 시도한다(2026-11-28 - 키워드 매칭보다 축약어/암시적 표현을 훨씬 잘
+  // 잡는다). llmCodes가 null이면 호출 자체가 실패한 것(이때만 키워드 분류로 대체) - llmCodes가
+  // 배열이면 호출은 성공했고 각 기사별 null은 "이 목록 어디에도 안 속한다"는 LLM의 명시적 판단이다.
+  // 예전엔 이 명시적 null도 무조건 키워드 분류(classify())로 다시 검사했는데, 그 키워드 매칭은
+  // 본문에 등장하는 아무 클럽명이나 걸리면 매칭되는 구조라(글의 주인공이 아니라 그냥 같이 언급된
+  // 클럽이어도 매칭됨) 베식타스 기사에 유벤투스(Vlahović 비교 등)가 같이 언급되면 LLM이 이미 null로
+  // 올바르게 판단했어도 이 2차 검사가 "세리에A"로 다시 덮어써버렸다 - "터키나 브라질은 기타로
+  // 빼줘"(2026-12-09) 요청에도 똑같은 기사가 계속 세리에A로 남아있던 진짜 원인이 이것이었다. 이제
+  // LLM 호출이 성공했으면 그 판단(null 포함)을 그대로 믿고, 호출이 완전히 실패했을 때만 키워드
+  // 분류로 대체한다.
   const llmCodes = await classifyNewsWithLlm(env, deduped).catch(() => null);
   const labelByCode = Object.fromEntries(leagueCodeOptions().map((o) => [o.code, o.label]));
 
   // 리그 엠블럼(2026-11-29 요청 - "각 리그에 맞는 엠블럼 넣어서 구분") - config.js COMPETITIONS에
   // 이미 있는 실제 엠블럼 URL을 코드로 바로 찾아 붙인다(새로 만든 이미지 아님).
   const news = deduped.map((n, i) => {
-    const llmCode = llmCodes?.[i];
-    const classified = llmCode && labelByCode[llmCode] ? { leagueCode: llmCode, leagueLabel: labelByCode[llmCode] } : classify(`${n.title} ${n.description}`);
-    const leagueEmblem = classified?.leagueCode ? findCompetition(classified.leagueCode)?.emblem || null : null;
+    let classified;
+    if (llmCodes) {
+      const llmCode = llmCodes[i];
+      classified = llmCode && labelByCode[llmCode] ? { leagueCode: llmCode, leagueLabel: labelByCode[llmCode] } : null;
+    } else {
+      classified = classify(`${n.title} ${n.description}`);
+    }
+    // 챔스/유로파/유로파컨퍼런스/5대리그/K리그 등 추적 대회 어디에도 안 속하는 기사(터키/브라질 등)를
+    // 억지로 비슷한 메이저 코드에 끼워맞추지 말고 전용 코드 없는 기타 리그/국가 뉴스는 전부 이 공통
+    // 버킷으로 모은다("터키나, 브라질은 기타로 빼줘" 요청, 2026-12-09).
+    classified = classified || { leagueCode: "OTHER", leagueLabel: "기타" };
+    const leagueEmblem = classified.leagueCode !== "OTHER" ? findCompetition(classified.leagueCode)?.emblem || null : null;
     const breaking = finalBreakingLinks.has(n.link);
     const image = n.image || prevImageByLink.get(n.link) || fetchedImageByLink.get(n.link) || null;
     return {

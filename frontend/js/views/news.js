@@ -100,7 +100,10 @@ el.leagueFilterTabs?.addEventListener("click", (e) => {
 // 아직 분류가 안 된 기사(leagueCode 없음)만 예전처럼 매체 기준(bbc=해외)으로 대략 추정한다.
 const KOREAN_LEAGUE_CODES = new Set(["KL1", "KL2"]);
 function isDomesticNews(n) {
-  if (n.leagueCode) return KOREAN_LEAGUE_CODES.has(n.leagueCode);
+  // "OTHER"(기타)는 "리그 분류가 안 됨"과 같은 취급이어야 한다 - 터키/브라질 등 추적 안 하는
+  // 리그 기사까지 무조건 "해외"로 고정되면 안 되므로(이 리그들은 국내/해외 어느 쪽인지 알 수
+  // 없음), KOREAN_LEAGUE_CODES 매칭이 아니라 매체 기준 추정으로 다시 폴백시킨다.
+  if (n.leagueCode && n.leagueCode !== "OTHER") return KOREAN_LEAGUE_CODES.has(n.leagueCode);
   return n.source !== "bbc";
 }
 
