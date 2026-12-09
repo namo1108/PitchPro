@@ -8,6 +8,10 @@ const SEEN_KEY_PREFIX = "update-notes-seen-";
 
 const UPDATE_NOTES = [
   {
+    date: "2026-12-09",
+    notes: ["🤖 AI 분석 대상 대회에 코파 이탈리아(이탈리아컵)를 추가했어요"],
+  },
+  {
     date: "2026-12-08",
     notes: [
       "🚨 축구와 관계없는 기사(연예 뉴스 등)가 '[단독]' 태그만 보고 속보 팝업으로 잘못 뜨던 문제를 고쳤어요",
