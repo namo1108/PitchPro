@@ -113,7 +113,8 @@ function newsRowHtml(n) {
 // /ai-analysis)을 새로 만들고, 크롤러가 여기서부터 그 페이지들을 발견하도록 링크를 심어둔다.
 const SEO_NAV_LINKS_HTML = `
   <nav aria-label="더 보기" style="padding:16px;text-align:center;font-size:13px">
-    <a href="/news">전체 뉴스</a> · <a href="/leagues">전체 리그 순위</a> · <a href="/ai-analysis">AI 경기 분석</a>
+    <a href="/news">전체 뉴스</a> · <a href="/leagues">전체 리그 순위</a> · <a href="/ai-analysis">AI 경기 분석</a> ·
+    <a href="/about">서비스 소개</a>
   </nav>
 `;
 

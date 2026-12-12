@@ -1,7 +1,7 @@
 import { routeApiRequest } from "./router.js";
 import { runScheduledTasks } from "./scheduled/index.js";
 import { renderServerShell } from "./lib/ssr.js";
-import { renderNewsPage, renderLeaguesIndexPage, renderLeagueStandingsPage, renderAnalysisPage, renderSitemapXml } from "./lib/seoPages.js";
+import { renderNewsPage, renderLeaguesIndexPage, renderLeagueStandingsPage, renderAnalysisPage, renderAboutPage, renderSitemapXml } from "./lib/seoPages.js";
 
 // 앱인토스(Apps in Toss) 미니앱은 우리 사이트를 그대로 서빙하는 게 아니라 정적 파일을 통째로
 // 복사해 자기네 WebView 안(다른 출처)에서 띄우는 방식이라, 상대경로 /api 요청이 우리 서버가
@@ -83,6 +83,14 @@ export default {
         return await renderAnalysisPage(env);
       } catch (err) {
         console.error("SEO analysis page failed:", err);
+        return env.ASSETS.fetch(request);
+      }
+    }
+    if (url.pathname === "/about") {
+      try {
+        return await renderAboutPage();
+      } catch (err) {
+        console.error("SEO about page failed:", err);
         return env.ASSETS.fetch(request);
       }
     }

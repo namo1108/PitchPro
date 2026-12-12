@@ -31,6 +31,20 @@ async function cachedPage(pathKey, contentType, buildHtml) {
   return res;
 }
 
+// 재심사 전 보강(2026-12-13) - 애드센스가 "이 사이트가 진짜 실체가 있는 서비스인가"도 같이 보는
+// 걸로 보여서(4번째 반려), 각 페이지에 Organization/WebSite 구조화 데이터를 심어 검색엔진이 운영
+// 주체/사이트명을 명확히 알 수 있게 한다 - 이미 공개돼 있는 정보(개인정보처리방침 페이지)를 그대로
+// 요약한 것뿐, 새로 지어낸 내용은 없다.
+function structuredDataJsonLd() {
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebSite", name: "PITCH PRO", url: SITE_URL },
+      { "@type": "Organization", name: "PITCH PRO", url: SITE_URL, logo: `${SITE_URL}/favicon.png` },
+    ],
+  });
+}
+
 function pageShell({ title, description, path, bodyHtml }) {
   return `<!doctype html>
 <html lang="ko">
@@ -41,6 +55,7 @@ function pageShell({ title, description, path, bodyHtml }) {
 <meta name="description" content="${escapeHtml(description)}" />
 <link rel="canonical" href="${SITE_URL}${path}" />
 <link rel="stylesheet" href="/style.css" />
+<script type="application/ld+json">${structuredDataJsonLd()}</script>
 <style>
   body { max-width: 760px; margin: 0 auto; padding: 16px 16px 40px; }
   .seo-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0 20px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
@@ -59,7 +74,8 @@ function pageShell({ title, description, path, bodyHtml }) {
   </header>
   ${bodyHtml}
   <nav class="seo-footer-nav">
-    <a href="/">홈</a> · <a href="/news">뉴스</a> · <a href="/leagues">리그 순위</a> · <a href="/ai-analysis">AI 분석</a>
+    <a href="/">홈</a> · <a href="/news">뉴스</a> · <a href="/leagues">리그 순위</a> · <a href="/ai-analysis">AI 분석</a> ·
+    <a href="/about">소개</a> · <a href="/terms.html">이용약관</a> · <a href="/privacy.html">개인정보처리방침</a>
   </nav>
 </body>
 </html>`;
@@ -75,7 +91,7 @@ const NEWS_PAGE_SIZE = 50;
 export async function renderNewsPage(env) {
   return cachedPage("/news", "text/html; charset=utf-8", async () => {
     const res = await handleNews(null, env);
-    const { items = [] } = await res.json();
+    const { items = [], lastUpdated } = await res.json();
     const top = items.slice(0, NEWS_PAGE_SIZE);
     const rowsHtml = top
       .map(
@@ -89,9 +105,16 @@ export async function renderNewsPage(env) {
     `
       )
       .join("");
+    // "정기적으로 관리되는 콘텐츠"라는 신호(애드센스 심사가 실제로 보는 기준 중 하나)로, 마지막
+    // 갱신 시각을 명시한다 - 5분 주기 크론(refreshNews.js)이 채우는 lastUpdated를 그대로 보여줄 뿐,
+    // 새로 계산하는 값은 아니다.
+    const updatedHtml = lastUpdated
+      ? `<p class="news-date">마지막 업데이트: ${formatPubDate(lastUpdated)} (5분 주기 자동 갱신)</p>`
+      : "";
     const bodyHtml = `
       <h1 class="section-title">최신 축구 뉴스</h1>
       <p>K리그부터 해외 5대 리그까지, PITCH PRO가 실시간으로 모아 보여주는 최신 축구 뉴스 ${top.length}건입니다.</p>
+      ${updatedHtml}
       <div class="news-list">${rowsHtml || '<div class="empty-state">아직 뉴스가 없습니다.</div>'}</div>
     `;
     return pageShell({
@@ -249,11 +272,58 @@ export async function renderAnalysisPage(env) {
   });
 }
 
+// 서비스 소개 페이지(2026-12-13, 재심사 전 보강) - 애드센스가 "실체가 있는 서비스인가"도 같이
+// 판단하는 것으로 보여서(네 번째 반려), 어떤 서비스고 데이터는 어디서 오는지를 솔직하게 설명하는
+// 페이지를 추가한다. 여기 적힌 내용은 전부 코드/운영 사실 그대로다(지어낸 내용 없음) - 데이터
+// 출처(config.js의 API-Football, sources/newsRss.js의 RSS 매체 목록), 갱신 주기(wrangler.jsonc
+// crons, scheduled/pollLiveMatches.js의 라이브 10초 보완)를 그대로 옮겼다.
+export async function renderAboutPage() {
+  return cachedPage("/about", "text/html; charset=utf-8", async () => {
+    const bodyHtml = `
+      <h1 class="section-title">PITCH PRO 소개</h1>
+      <p>PITCH PRO는 K리그1·2부터 프리미어리그·라리가·분데스리가·세리에A·리그1 등 해외 5대 리그,
+      챔피언스리그·유로파리그 등 UEFA 클럽대항전, 국가대표 경기까지 실시간 스코어·순위·일정·이적
+      소식을 한 곳에서 보여주는 축구 라이브스코어 서비스입니다.</p>
+
+      <h2 class="section-title">데이터는 어디서 오나요?</h2>
+      <p>경기 스코어·순위·일정·선수 정보는 API-Football에서 받아오고, 라이브 경기가 진행 중일 때는
+      최대 10초 간격으로 다시 확인해 득점/카드 등 변화를 빠르게 반영합니다. 뉴스는 BBC Sport와
+      국내 축구 전문 매체(동아일보, 경향신문, 풋볼리스트, 베스트일레븐, 스포츠니어스, 인터풋볼)의
+      RSS 피드를 5분 주기로 모아, 제목·본문을 분석해 어떤 리그 소식인지 자동으로 분류합니다.</p>
+
+      <h2 class="section-title">AI 분석은 어떻게 만들어지나요?</h2>
+      <p>각 팀의 최근 10경기 성적, 리그 순위, 부상자 명단, 두 팀의 최근 상대 전적 데이터를 바탕으로
+      경기마다 분석 문장을 자동으로 구성합니다. 사람이 쓴 칼럼이 아니라 데이터 기반 통계 분석이라는
+      점을 분명히 밝힙니다.</p>
+
+      <h2 class="section-title">이용 안내</h2>
+      <p>서비스 이용에 관한 자세한 내용은 <a href="/terms.html">이용약관</a>을, 수집하는 정보에
+      관한 내용은 <a href="/privacy.html">개인정보처리방침</a>을 확인해주세요. 문의사항은
+      개인정보처리방침 페이지에 안내된 연락처로 보내주시면 됩니다.</p>
+    `;
+    return pageShell({
+      title: "서비스 소개 - PITCH PRO",
+      description: "PITCH PRO가 제공하는 데이터의 출처와 갱신 주기, AI 분석 생성 방식을 안내합니다.",
+      path: "/about",
+      bodyHtml,
+    });
+  });
+}
+
 export async function renderSitemapXml() {
   return cachedPage("/sitemap.xml", "application/xml; charset=utf-8", async () => {
     const res = await handleCompetitions();
     const { competitions = [] } = await res.json();
-    const paths = ["/", "/news", "/leagues", "/ai-analysis", ...competitions.map((c) => `/leagues/${c.code}`)];
+    const paths = [
+      "/",
+      "/news",
+      "/leagues",
+      "/ai-analysis",
+      "/about",
+      "/terms.html",
+      "/privacy.html",
+      ...competitions.map((c) => `/leagues/${c.code}`),
+    ];
     const urlsXml = paths.map((p) => `<url><loc>${SITE_URL}${p}</loc></url>`).join("");
     return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urlsXml}</urlset>`;
   });
