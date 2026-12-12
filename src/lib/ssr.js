@@ -8,7 +8,7 @@ import { handleNews } from "../routes/news.js";
 // 몇 개를 서버에서 미리 간단한 HTML로 렌더링해 스켈레톤 자리에 꽂아넣는다 - 실제 사용자 경험은
 // 그대로(어차피 JS가 로드되자마자 이 자리를 다시 자기 걸로 덮어씀), 크롤러/첫 페인트 기준으로만
 // "콘텐츠 있는 페이지"가 되게 하는 목적이다.
-function escapeHtml(str) {
+export function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -17,7 +17,7 @@ function escapeHtml(str) {
 }
 
 const STATUS_KO = { IN_PLAY: "LIVE", PAUSED: "HT", FINISHED: "종료" };
-const KST_TIME_ZONE = "Asia/Seoul";
+export const KST_TIME_ZONE = "Asia/Seoul";
 
 // 2026-11-13 수정 - 실사용자도 JS가 뜨기 전 아주 잠깐 이 SSR 버전을 그대로 보게 된다는 제보("새로고침
 // 하면 이상한 경기 목록이 떴다 사라진다") - 클럽 친선경기(FRIENDLY, 세계 각지 하부/유스팀 수십 개가
@@ -44,7 +44,7 @@ function ssrScoreHtml(m) {
 
 // frontend/js/format.js의 crestImg와 같은 폴백(깨진 이미지 아이콘 대신 ⚽ SVG) - 그쪽을 여기서
 // import할 수 없어(프론트 전용 모듈) 같은 data URI를 그대로 복제해둔다.
-const FALLBACK_CREST =
+export const FALLBACK_CREST =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ctext y='18' font-size='18'%3E%E2%9A%BD%3C/text%3E%3C/svg%3E";
 
 function ssrTeamHtml(team, side) {
@@ -106,6 +106,17 @@ function newsRowHtml(n) {
   return `<a class="ssr-news-row" href="${escapeHtml(n.link)}" target="_blank" rel="noopener">${escapeHtml(n.title)}</a>`;
 }
 
+// 애드센스 "가치가 별로 없는 콘텐츠" 재반려(2026-12-13) 대응 - 조사해보니 이 앱 전체가 물리적으로
+// "/" 한 페이지에만 존재한다(router.js가 탭 전환마다 history.pushState를 쓰지만 URL 자체는 절대
+// 안 바꿈). 크롤러 입장에선 사이트 전체가 이 루트 셸 하나뿐이라 "콘텐츠가 얕다"는 판정을 받기
+// 쉬운 구조였다 - lib/seoPages.js에 진짜 콘텐츠가 있는 별도 URL(/news, /leagues, /leagues/:code,
+// /ai-analysis)을 새로 만들고, 크롤러가 여기서부터 그 페이지들을 발견하도록 링크를 심어둔다.
+const SEO_NAV_LINKS_HTML = `
+  <nav aria-label="더 보기" style="padding:16px;text-align:center;font-size:13px">
+    <a href="/news">전체 뉴스</a> · <a href="/leagues">전체 리그 순위</a> · <a href="/ai-analysis">AI 경기 분석</a>
+  </nav>
+`;
+
 const SSR_CACHE_TTL_SECONDS = 60;
 
 export async function renderServerShell(request, env) {
@@ -143,6 +154,8 @@ export async function renderServerShell(request, env) {
     // SSR은 어디까지나 보너스고, 이것 때문에 실제 사용자한테 빈 페이지가 나가면 안 된다.
     console.error("SSR shell render failed:", err);
   }
+
+  html = html.replace("</body>", `${SEO_NAV_LINKS_HTML}</body>`);
 
   const res = new Response(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": `public, max-age=${SSR_CACHE_TTL_SECONDS}` },

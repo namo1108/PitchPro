@@ -1,6 +1,7 @@
 import { routeApiRequest } from "./router.js";
 import { runScheduledTasks } from "./scheduled/index.js";
 import { renderServerShell } from "./lib/ssr.js";
+import { renderNewsPage, renderLeaguesIndexPage, renderLeagueStandingsPage, renderAnalysisPage, renderSitemapXml } from "./lib/seoPages.js";
 
 // 앱인토스(Apps in Toss) 미니앱은 우리 사이트를 그대로 서빙하는 게 아니라 정적 파일을 통째로
 // 복사해 자기네 WebView 안(다른 출처)에서 띄우는 방식이라, 상대경로 /api 요청이 우리 서버가
@@ -44,6 +45,56 @@ export default {
         return env.ASSETS.fetch(request);
       }
     }
+
+    // 애드센스 "가치가 별로 없는 콘텐츠" 재반려(2026-12-13) 대응 - 이 앱 전체가 URL 하나("/")에만
+    // 존재해서 생긴 문제라(frontend/js/router.js는 탭을 바꿔도 history.pushState에 늘 location.href를
+    // 그대로 넘겨 URL을 안 바꿈), 크롤러 전용으로 실제 콘텐츠가 든 진짜 URL 몇 개를 추가한다
+    // (src/lib/seoPages.js). 실제 SPA 라우팅/탭 전환은 전혀 안 건드린 완전히 별개의 경로들이다.
+    // 실패하면 기존 "/" 처리와 같은 패턴으로 정적 ASSETS로 폴백한다.
+    if (url.pathname === "/news") {
+      try {
+        return await renderNewsPage(env);
+      } catch (err) {
+        console.error("SEO news page failed:", err);
+        return env.ASSETS.fetch(request);
+      }
+    }
+    if (url.pathname === "/leagues") {
+      try {
+        return await renderLeaguesIndexPage(env);
+      } catch (err) {
+        console.error("SEO leagues index page failed:", err);
+        return env.ASSETS.fetch(request);
+      }
+    }
+    const leagueCodeMatch = url.pathname.match(/^\/leagues\/([A-Za-z0-9]+)$/);
+    if (leagueCodeMatch) {
+      try {
+        const page = await renderLeagueStandingsPage(env, leagueCodeMatch[1]);
+        if (page) return page;
+        return new Response("Not found", { status: 404 });
+      } catch (err) {
+        console.error("SEO league standings page failed:", err);
+        return env.ASSETS.fetch(request);
+      }
+    }
+    if (url.pathname === "/ai-analysis") {
+      try {
+        return await renderAnalysisPage(env);
+      } catch (err) {
+        console.error("SEO analysis page failed:", err);
+        return env.ASSETS.fetch(request);
+      }
+    }
+    if (url.pathname === "/sitemap.xml") {
+      try {
+        return await renderSitemapXml();
+      } catch (err) {
+        console.error("Sitemap render failed:", err);
+        return new Response("Not found", { status: 404 });
+      }
+    }
+
     return env.ASSETS.fetch(request);
   },
 
