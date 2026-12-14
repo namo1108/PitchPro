@@ -50,8 +50,12 @@ function capPhotoCaptions(items) {
 // "관심"/"유력"/"링크"/"베팅"은 일부러 뺐다 - "우승 유력", "감독상 유력 후보"처럼 이적과 무관한
 // 기사에도 흔히 쓰여서 오분류가 너무 잦고, "베팅"은 도박성 콘텐츠로 오해살 표현이라 제외했다.
 const TRANSFER_NEWS_TITLE = /이적|영입|방출|임대|재계약|자유계약|오피셜|사인|이적설|노리는|노린다|눈독|군침|타진|접촉|거론/;
-function isTransferNews(title) {
-  return TRANSFER_NEWS_TITLE.test(title);
+// 제목만 보면("강준혁, 이정효 품으로 향한다"처럼 "영입"/"이적" 등 키워드 없이 비유적으로 쓰는 국내
+// 매체 제목이 꽤 많음) 이적 기사인지 못 알아채는 경우가 있어("단독 이적 기사가 이적시장 배너/속보에
+// 안 뜬다" 제보, 2026-12-14) - 본문 요약(description)엔 거의 항상 "영입한다"처럼 명확한 키워드가
+// 있으니 같이 검사한다.
+function isTransferNews(title, description = "") {
+  return TRANSFER_NEWS_TITLE.test(`${title} ${description}`);
 }
 
 // "브레이킹뉴스/단독처럼 엄청엄청 중요한 건 팝업으로 띄워달라"는 요청(2026-12-07) - 국내 스포츠
@@ -176,7 +180,7 @@ export async function refreshNews(env) {
   // (newsDuplicateCluster.js 설명 참고, 2026-12-08 - "정정용 감독" 기사 5개가 하단 배너를 전부
   // 차지해서 "차두리 감독" 등 다른 소식이 안 보이던 제보) 가장 최신 기사 하나만 남기고 나머지는
   // 뺀다 - 이적/오피셜 쪽에서만 반복되는 문제라 이 쪽 후보만 추린다.
-  const transferCandidates = allNormalized.filter((n) => isTransferNews(n.title));
+  const transferCandidates = allNormalized.filter((n) => isTransferNews(n.title, n.description));
   const duplicateGroups = await clusterDuplicateStoriesWithLlm(env, transferCandidates).catch(() => null);
   if (duplicateGroups) {
     const dropLinks = new Set();
@@ -302,7 +306,7 @@ export async function refreshNews(env) {
       ...classified,
       image,
       leagueEmblem,
-      isTransferNews: isTransferNews(n.title),
+      isTransferNews: isTransferNews(n.title, n.description),
       isBreakingNews: breaking,
       breakingSummary: breaking ? summaryByLink.get(n.link) || null : null,
     };
