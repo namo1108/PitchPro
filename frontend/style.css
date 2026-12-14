@@ -4080,6 +4080,27 @@ table.standings-table {
   color: var(--text-primary);
 }
 
+.settings-row-label small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.device-remove-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--live-red);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.device-remove-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* 알림 종류별/소리 on-off 스위치 - 네이티브 체크박스를 시각적으로 숨기고 트랙+손잡이로 그린다. */
 .toggle-switch {
   position: relative;

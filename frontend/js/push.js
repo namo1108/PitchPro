@@ -47,8 +47,21 @@ navigator.serviceWorker?.addEventListener("message", (event) => {
 // 브라우저 쪽 구독 객체가 이미 있어도 서버 KV 레코드는 지워졌을 수 있다(만료 구독 자동 정리 등) ->
 // 매번 서버에 다시 등록하고, 실제로 저장됐는지 응답을 확인해야 버튼 상태와 실제 알림 수신 여부가
 // 어긋나지 않는다(예전엔 서버가 503을 반환해도 버튼은 "켜짐"으로 표시됐었다).
+// "내 알림 기기"(설정 탭) 목록에 뜰 라벨 힌트 - 설치된 앱(TWA/홈 화면 추가)인지는 서버가
+// User-Agent만 보고는 못 알아낸다(둘 다 그냥 "Chrome"으로 보임). standalone 디스플레이 모드이거나
+// 안드로이드 TWA의 Digital Asset Links referrer면 "설치된 앱"으로 확정해서 보내고, 그 외엔 그냥
+// 안 보내서 서버가 User-Agent로 브라우저 종류만 추측하게 둔다.
+function deviceLabelHint() {
+  const isStandalone = window.matchMedia?.("(display-mode: standalone)").matches || document.referrer?.startsWith("android-app://");
+  return isStandalone ? "설치된 앱" : undefined;
+}
+
 async function postSubscribe(subscription, teamIds) {
-  const { ok } = await fetchJSONPost("/push/subscribe", { subscription: subscription.toJSON(), teamIds });
+  const { ok } = await fetchJSONPost("/push/subscribe", {
+    subscription: subscription.toJSON(),
+    teamIds,
+    deviceLabel: deviceLabelHint(),
+  });
   return ok;
 }
 

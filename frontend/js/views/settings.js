@@ -1,8 +1,10 @@
 import { fetchJSON } from "../api.js";
+import { escapeHtml } from "../format.js";
 import { onTabChange } from "../router.js";
 import { getCurrentSubscription } from "../push.js";
 import { getGoalSound, setGoalSound } from "./matches.js";
 import { getTheme, setTheme } from "../theme.js";
+import { isLoggedIn, authFetch, onAuthChange } from "../auth.js";
 
 // 각 서버 크론(detectGoalsAndNotify.js 등)이 실제로 보내는 payload.type과 정확히 일치해야 한다
 // (src/lib/config.js의 NOTIFICATION_TYPES와 id를 맞춰서 관리 - 프론트는 별도 정적 자산이라
@@ -27,6 +29,8 @@ const NOTIFICATION_TYPES = [
 const el = {
   soundToggle: document.getElementById("pref-sound-toggle"),
   typeList: document.getElementById("notif-type-list"),
+  myDevicesGroup: document.getElementById("my-devices-group"),
+  myDevicesList: document.getElementById("my-devices-list"),
 };
 
 // 어떤 소리인지 고르게 하지 않고, 켜고 끄는 것만 설정하게 한다(사용자 요청, 2026-08-08 -
@@ -104,6 +108,73 @@ el.soundToggle.addEventListener("change", () => savePrefs({ sound: el.soundToggl
 onTabChange("settings", loadPrefs);
 window.addEventListener("push-subscription-changed", () => {
   if (document.getElementById("view-settings")?.classList.contains("active")) loadPrefs();
+});
+
+// ---------- 내 알림 기기(2026-12-14 - 같은 계정으로 삼성 인터넷 + 설치된 앱 양쪽에서 알림을 켜면
+// 둘 다 별개의 구독이라 중복 속보 푸시가 온다는 제보가 계기) ----------
+// 서버(src/routes/push.js)의 hashEndpoint와 정확히 같은 방식(SHA-256, 소문자 16진수)으로 해시해야
+// "이 기기" 표시가 실제로 맞아떨어진다 - 서버 쪽 KV 키 prefix("push:sub:")도 여기선 그대로 하드코딩
+// (프론트는 별도 정적 자산이라 서버 config.js를 import할 수 없음, NOTIFICATION_TYPES와 동일한 이유).
+async function hashEndpointClient(endpoint) {
+  const data = new TextEncoder().encode(endpoint);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function renderMyDevices(devices, currentKey) {
+  if (!devices.length) {
+    el.myDevicesList.innerHTML = '<div class="empty-state">등록된 알림 기기가 없어요.</div>';
+    return;
+  }
+  el.myDevicesList.innerHTML = devices
+    .map((d) => {
+      const isCurrent = d.key === currentKey;
+      const when = d.updatedAt ? new Date(d.updatedAt).toLocaleDateString("ko-KR") : "";
+      const meta = [isCurrent ? "이 기기" : null, when || null].filter(Boolean).join(" · ");
+      return `
+        <div class="settings-row">
+          <span class="settings-row-label">${escapeHtml(d.label)}${meta ? ` <small>(${escapeHtml(meta)})</small>` : ""}</span>
+          <button type="button" class="device-remove-btn" data-key="${escapeHtml(encodeURIComponent(d.key))}">삭제</button>
+        </div>`;
+    })
+    .join("");
+
+  el.myDevicesList.querySelectorAll(".device-remove-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!confirm("이 기기의 알림 등록을 삭제할까요? 그 기기에선 더 이상 알림이 오지 않아요.")) return;
+      btn.disabled = true;
+      try {
+        await authFetch("/push/my-devices/remove", { method: "POST", body: { key: decodeURIComponent(btn.dataset.key) } });
+        loadMyDevices();
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+async function loadMyDevices() {
+  if (!el.myDevicesGroup) return;
+  if (!isLoggedIn()) {
+    el.myDevicesGroup.style.display = "none";
+    return;
+  }
+  el.myDevicesGroup.style.display = "";
+
+  try {
+    const [{ devices }, subscription] = await Promise.all([authFetch("/push/my-devices"), getCurrentSubscription()]);
+    const currentKey = subscription ? `push:sub:${await hashEndpointClient(subscription.endpoint)}` : null;
+    renderMyDevices(devices, currentKey);
+  } catch (err) {
+    el.myDevicesList.innerHTML = `<div class="error-state">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+onTabChange("settings", loadMyDevices);
+onAuthChange(loadMyDevices);
+window.addEventListener("push-subscription-changed", () => {
+  if (document.getElementById("view-settings")?.classList.contains("active")) loadMyDevices();
 });
 
 // ---------- 화면 테마 토글 ----------

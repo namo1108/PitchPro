@@ -26,6 +26,8 @@ import {
   handleSetTeamPreferences,
   handleTestPush,
   handleBroadcastPush,
+  handleListMyDevices,
+  handleRemoveMyDevice,
 } from "./routes/push.js";
 import { handleTossSubscribe, handleTossWatchMatch } from "./routes/toss.js";
 import {
@@ -202,6 +204,12 @@ export async function routeApiRequest(request, env, ctx) {
   }
   if (segments[1] === "push" && segments[2] === "team-preferences" && request.method === "POST") {
     return handleSetTeamPreferences(request, env);
+  }
+  if (segments[1] === "push" && segments[2] === "my-devices" && segments.length === 3 && request.method === "GET") {
+    return handleListMyDevices(request, env);
+  }
+  if (segments[1] === "push" && segments[2] === "my-devices" && segments[3] === "remove" && request.method === "POST") {
+    return handleRemoveMyDevice(request, env);
   }
   if (segments[1] === "admin" && segments[2] === "test-push" && request.method === "POST") {
     return handleTestPush(request, env);

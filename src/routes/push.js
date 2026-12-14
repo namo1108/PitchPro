@@ -3,12 +3,26 @@ import { KV_KEYS, NOTIFICATION_TYPES } from "../lib/config.js";
 import { getAuthedUser } from "../lib/auth.js";
 import { sendPushToUsername } from "../lib/push.js";
 import { sendTossPushToUsername } from "../lib/tossPush.js";
-import { addToUsernameIndex, removeFromUsernameIndex, broadcastPush } from "../lib/subscriptions.js";
+import { addToUsernameIndex, removeFromUsernameIndex, getUsernameIndexKeys, broadcastPush } from "../lib/subscriptions.js";
 
 async function hashEndpoint(endpoint) {
   const data = new TextEncoder().encode(endpoint);
   const digest = await crypto.subtle.digest("SHA-256", data);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// 프론트가 standalone(TWA/홈화면 추가) 여부를 더 정확히 판단할 수 있어 deviceLabel을 직접 보내주면
+// 그걸 쓰고, 안 보내면(예전 버전 프론트) User-Agent로 대충 추측한다 - TWA의 UA는 보통 그냥
+// "Chrome"이라 "설치된 앱"인지 구분이 안 되는 게 이 추측 방식의 한계.
+function guessDeviceLabel(request) {
+  const ua = request.headers.get("user-agent") || "";
+  if (/SamsungBrowser/i.test(ua)) return "삼성 인터넷";
+  if (/FxiOS|Firefox/i.test(ua)) return "파이어폭스";
+  if (/EdgA|Edg\//i.test(ua)) return "엣지";
+  if (/CriOS/i.test(ua)) return "크롬(iOS)";
+  if (/Chrome/i.test(ua)) return "크롬";
+  if (/Safari/i.test(ua)) return "사파리";
+  return "브라우저";
 }
 
 // 이 설정 이전에 만들어진 구독(record.prefs 없음)이든, 새로 만드는 구독이든 항상 이 기본값(전부 켜짐)
@@ -43,6 +57,12 @@ export async function handleSubscribe(request, env) {
   // 로그인한 상태로 구독하면(Authorization 헤더 있음) username -> 구독 색인도 같이 남겨서,
   // 친구 요청/수락 등 "이 계정에게" 보내는 알림을 나중에 찾을 수 있게 한다.
   const user = await getAuthedUser(request, env);
+  // "내 알림 기기" 목록(설정 탭)에서 사용자가 보고 구분할 라벨 - deviceLabel을 매번 다시 받아서
+  // 기존 값을 덮어쓴다(기기/브라우저가 바뀔 일은 거의 없지만, 바뀌면 최신 값으로 갱신되게).
+  const deviceLabel =
+    typeof body.deviceLabel === "string" && body.deviceLabel.trim()
+      ? body.deviceLabel.trim().slice(0, 40)
+      : existing?.deviceLabel || guessDeviceLabel(request);
 
   try {
     await env.CACHE.put(
@@ -53,6 +73,7 @@ export async function handleSubscribe(request, env) {
         matchIds: existing?.matchIds || [],
         prefs: mergePrefs(existing?.prefs, null),
         username: user?.username || existing?.username || null,
+        deviceLabel,
         updatedAt: new Date().toISOString(),
       })
     );
@@ -219,4 +240,62 @@ export async function handleBroadcastPush(request, env) {
 
   const result = await broadcastPush(env, payload);
   return json({ status: "ok", ...result });
+}
+
+// 설정 탭의 "내 알림 기기" - 같은 계정으로 여러 브라우저/기기(삼성 인터넷 + 설치된 앱 등)에서 각각
+// 알림을 켜면 전부 별개의 Web Push 구독이라 자동으로는 합칠 수 없다(2026-12-14, 중복 속보 푸시
+// 제보가 계기) - 대신 본인이 직접 보고 지울 수 있는 목록을 제공한다.
+export async function handleListMyDevices(request, env) {
+  const user = await getAuthedUser(request, env);
+  if (!user) return json({ detail: "로그인이 필요합니다." }, 401);
+
+  const [pushKeys, tossKeys] = await Promise.all([
+    getUsernameIndexKeys(env, KV_KEYS.pushUsernameIndexPrefix, user.username),
+    getUsernameIndexKeys(env, KV_KEYS.tossUsernameIndexPrefix, user.username),
+  ]);
+
+  const devices = (
+    await Promise.all([
+      ...pushKeys.map(async (key) => {
+        const raw = await env.CACHE.get(key);
+        if (!raw) return null;
+        const record = JSON.parse(raw);
+        return { key, kind: "webpush", label: record.deviceLabel || "브라우저", updatedAt: record.updatedAt || null };
+      }),
+      ...tossKeys.map(async (key) => {
+        const raw = await env.CACHE.get(key);
+        if (!raw) return null;
+        const record = JSON.parse(raw);
+        return { key, kind: "toss", label: "토스 미니앱", updatedAt: record.updatedAt || null };
+      }),
+    ])
+  ).filter(Boolean);
+
+  devices.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+  return json({ devices });
+}
+
+export async function handleRemoveMyDevice(request, env) {
+  const user = await getAuthedUser(request, env);
+  if (!user) return json({ detail: "로그인이 필요합니다." }, 401);
+
+  const body = await request.json().catch(() => null);
+  const key = body?.key;
+  const isPush = typeof key === "string" && key.startsWith(KV_KEYS.pushSubscriptionPrefix);
+  const isToss = typeof key === "string" && key.startsWith(KV_KEYS.tossSubscriptionPrefix);
+  if (!isPush && !isToss) return json({ detail: "잘못된 key입니다." }, 400);
+
+  const raw = await env.CACHE.get(key);
+  if (!raw) return json({ status: "ok" }); // 이미 지워짐
+
+  // 이 레코드가 정말 요청한 본인 계정 것인지 확인 - username 색인에 있는 키라고 그대로 믿지 않고
+  // 레코드 자체의 username과도 다시 대조해서, 색인이 잘못 꼬였을 때도 남의 구독을 지우지 못하게 한다.
+  const record = JSON.parse(raw);
+  if (record.username !== user.username) return json({ detail: "권한이 없습니다." }, 403);
+
+  await env.CACHE.delete(key);
+  const indexPrefix = isToss ? KV_KEYS.tossUsernameIndexPrefix : KV_KEYS.pushUsernameIndexPrefix;
+  await removeFromUsernameIndex(env, indexPrefix, user.username, key);
+
+  return json({ status: "ok" });
 }
