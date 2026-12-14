@@ -201,10 +201,17 @@ export async function refreshNews(env) {
   // 발견) - 위의 일반 40개 풀 필터는 interfootball 소스 전체(~50개)를 한 번에 배치 호출해서 실패하면
   // 그 사이클은 통째로 안 걸러지는데, 속보는 전체 사용자에게 실제 푸시가 나가는 만큼 더 확실히
   // 막아야 해서 실제로 속보 태그가 붙은 후보만 다시 한번(소스 무관하게) 확인한다.
+  //
+  // filterFootballTopicWithLlm 자체는 "판단불가(null)=통과"가 기본값이다(뉴스 목록 노출용으로
+  // 설계된 함수라, 멀쩡한 축구 기사가 가끔 사라지는 것보다 엉뚱한 기사 하나 섞이는 게 낫다는
+  // 전제) - 근데 그 기본값을 속보 전체발송 경로에도 그대로 썼더니, LLM 호출이 실패하거나(null)
+  // 일부 항목 판단이 빠졌을 때(역시 null) 축구와 전혀 무관한 기사까지 "통과"로 새서 그대로
+  // 전체 사용자에게 푸시됐다("[단독] 김도현, '피라밋' 합류..." 같은 드라마 캐스팅 기사가 축구
+  // 속보로 발송된 사례, 2026-12-14 제보로 발견 - 바로 그 재발 방지용 안전장치가 뚫린 것).
+  // 속보 경로는 newsOfficialImportance.js의 [오피셜] 중요도 판단과 같은 방향(판단 실패=이번엔
+  // 보류, 다음 사이클에 재시도)으로 반대로 뒤집는다 - 명시적으로 true인 것만 통과시킨다.
   const breakingTopicFlags = await filterFootballTopicWithLlm(env, breakingCandidatesRaw).catch(() => null);
-  const topicFilteredCandidates = breakingTopicFlags
-    ? breakingCandidatesRaw.filter((n, i) => breakingTopicFlags[i] !== false)
-    : breakingCandidatesRaw;
+  const topicFilteredCandidates = breakingCandidatesRaw.filter((n, i) => breakingTopicFlags?.[i] === true);
 
   // [오피셜] 후보만 "진짜 중요한지" LLM 판단을 거친다 - [속보]/[단독]은 이미 확정이라 그대로 둔다.
   // 판단 실패/불가(null)는 "중요하지 않음"으로 처리해 이번 사이클엔 푸시를 보류한다(newsOfficialImportance.js
