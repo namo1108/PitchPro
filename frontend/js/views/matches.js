@@ -1895,6 +1895,68 @@ function matchFlowTimelineHtml(m) {
   `;
 }
 
+const PREDICTION_POS_ORDER = ["G", "D", "M", "F"];
+const PREDICTION_POS_LABEL = { G: "GK", D: "DF", M: "MF", F: "FW" };
+
+function predictionPlayerRows(players) {
+  return PREDICTION_POS_ORDER.flatMap((pos) =>
+    players
+      .filter((p) => p.position === pos)
+      .map(
+        (p) => `
+          <div class="lineup-pred-row">
+            <span class="lineup-pred-pos">${PREDICTION_POS_LABEL[pos]}</span>
+            <span class="lineup-pred-number">${p.number ?? ""}</span>
+            <span class="lineup-pred-name">${escapeHtml(p.name)}</span>
+            <span class="lineup-pred-rating">${p.rating}</span>
+          </div>
+        `
+      )
+  ).join("");
+}
+
+// 경기예측 탭(2026-12-19 요청) - 라인업 발표 후에만 의미가 있고(lib/lineupPrediction.js가 백엔드에서
+// 이미 ready 여부를 판단해 보내줌), 바텀탭 AI분석의 승부예측 바(.prediction-bar/.prediction-seg)와
+// 톤앤매너를 맞추려고 같은 CSS 클래스를 재사용한다. 여기 선수 평점은 실제 스카우팅 능력치가 아니라
+// 팀 시즌 기록 + 개인 득점/도움 기여도로 만든 추정치라 고지 문구를 꼭 남긴다.
+function renderLineupPrediction(m) {
+  const pred = m.lineupPrediction;
+  if (!pred?.ready) {
+    return '<div class="empty-state">라인업이 발표되면 선수 능력치 기반 예측을 볼 수 있어요.</div>';
+  }
+
+  const homeName = m.homeTeam.shortName || m.homeTeam.name;
+  const awayName = m.awayTeam.shortName || m.awayTeam.name;
+  const { home, away, winProb, expectedGoals, topScorelines } = pred;
+
+  return `
+    <div class="ai-section ai-prediction">
+      <div class="ai-section-title">🔮 승부예측</div>
+      <div class="prediction-bar">
+        <div class="prediction-seg home" style="width:${winProb.home}%">${winProb.home}%</div>
+        <div class="prediction-seg draw" style="width:${winProb.draw}%">${winProb.draw}%</div>
+        <div class="prediction-seg away" style="width:${winProb.away}%">${winProb.away}%</div>
+      </div>
+      <p class="match-analysis-text">예상 스코어 ${expectedGoals.home.toFixed(1)} - ${expectedGoals.away.toFixed(1)} (${escapeHtml(homeName)} vs ${escapeHtml(awayName)})</p>
+      <p class="match-analysis-text">가장 유력한 스코어: ${topScorelines.map((s) => `${s.home}-${s.away} (${s.pct}%)`).join(", ")}</p>
+    </div>
+    <div class="team-section">
+      <h3 class="team-section-title">👤 선수 능력치 (100점 만점, 참고용)</h3>
+      <div class="lineup-pred-teams">
+        <div class="lineup-pred-team">
+          <div class="lineup-pred-team-title">${escapeHtml(homeName)}${home.formation ? ` (${escapeHtml(home.formation)})` : ""}</div>
+          ${predictionPlayerRows(home.players)}
+        </div>
+        <div class="lineup-pred-team">
+          <div class="lineup-pred-team-title">${escapeHtml(awayName)}${away.formation ? ` (${escapeHtml(away.formation)})` : ""}</div>
+          ${predictionPlayerRows(away.players)}
+        </div>
+      </div>
+      <p class="match-analysis-text">※ 선수 능력치는 팀 시즌 기록과 개인 득점/도움 기여도로 추정한 참고용 수치이며, 실제 스카우팅 데이터가 아닙니다.</p>
+    </div>
+  `;
+}
+
 function renderMatchAnalysis(m) {
   if (m.status !== "FINISHED") {
     return '<div class="empty-state">경기가 끝난 뒤에 상세 분석을 볼 수 있어요.</div>';
@@ -2530,6 +2592,7 @@ function renderMatchDetail(m) {
     <div class="team-tabs">
       <button class="team-tab-btn active" data-detail-tab="info">정보</button>
       <button class="team-tab-btn" data-detail-tab="lineup">라인업</button>
+      <button class="team-tab-btn" data-detail-tab="prediction">경기예측</button>
       <button class="team-tab-btn" data-detail-tab="stats">통계</button>
       <button class="team-tab-btn" data-detail-tab="analysis">분석</button>
       <button class="team-tab-btn" data-detail-tab="h2h">상대전적</button>
@@ -2539,6 +2602,7 @@ function renderMatchDetail(m) {
     <div class="detail-tab-panels">
       <div class="detail-tab-panel" data-detail-panel="info">${infoHtml}</div>
       <div class="detail-tab-panel" data-detail-panel="lineup" style="display: none;">${safeRender(() => renderLineups(m), '<div class="empty-state">라인업 정보를 표시할 수 없습니다.</div>')}</div>
+      <div class="detail-tab-panel" data-detail-panel="prediction" style="display: none;">${safeRender(() => renderLineupPrediction(m), '<div class="empty-state">예측 정보를 표시할 수 없습니다.</div>')}</div>
       <div class="detail-tab-panel" data-detail-panel="stats" style="display: none;">${safeRender(() => renderStatistics(m), "") || '<div class="empty-state">스탯 정보가 없습니다.</div>'}</div>
       <div class="detail-tab-panel" data-detail-panel="analysis" style="display: none;">${safeRender(() => renderMatchAnalysis(m), '<div class="empty-state">분석 정보를 표시할 수 없습니다.</div>')}</div>
       <div class="detail-tab-panel" data-detail-panel="h2h" style="display: none;">
@@ -2567,7 +2631,7 @@ function renderMatchDetail(m) {
 
   el.detailContent.querySelectorAll("[data-dominance-chart]").forEach((wrap) => wireDominanceChart(wrap));
 
-  const DETAIL_TAB_ORDER = ["info", "lineup", "stats", "h2h", "standings"];
+  const DETAIL_TAB_ORDER = ["info", "lineup", "prediction", "stats", "h2h", "standings"];
 
   function activateDetailTab(tabName) {
     el.detailContent.querySelectorAll(".team-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.detailTab === tabName));

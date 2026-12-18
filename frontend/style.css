@@ -4101,6 +4101,69 @@ table.standings-table {
   cursor: default;
 }
 
+/* 경기예측 탭 - 선수 능력치 리스트(2026-12-19) */
+.lineup-pred-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.lineup-pred-team-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.lineup-pred-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+
+.lineup-pred-row:first-of-type {
+  border-top: none;
+}
+
+.lineup-pred-pos {
+  flex-shrink: 0;
+  width: 28px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.lineup-pred-number {
+  flex-shrink: 0;
+  width: 18px;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.lineup-pred-name {
+  flex: 1;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lineup-pred-rating {
+  flex-shrink: 0;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+@media (max-width: 480px) {
+  .lineup-pred-teams {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
 /* 알림 종류별/소리 on-off 스위치 - 네이티브 체크박스를 시각적으로 숨기고 트랙+손잡이로 그린다. */
 .toggle-switch {
   position: relative;

@@ -39,9 +39,12 @@ import {
 import { findAiscoreMatchId, fetchAiscoreStatistics } from "../lib/aiscoreMatchCenter.js";
 import { findScoremanMatchId, fetchScoremanStatistics } from "../lib/scoremanMatchCenter.js";
 import { findFlashscoreMatchId, fetchFlashscoreStatistics } from "../lib/flashscoreMatchCenter.js";
+import { buildLineupPrediction } from "../lib/lineupPrediction.js";
 
 const LIVE_STATUSES = new Set(["IN_PLAY", "PAUSED"]);
 const SQUAD_PHOTO_CACHE_TTL_SECONDS = 6 * 60 * 60; // 스쿼드 사진은 자주 안 바뀌어 넉넉히 캐싱
+const PLAYER_STATS_CACHE_TTL_SECONDS = 6 * 60 * 60; // 경기예측용 시즌 스탯 - 하루 안에 자주 안 바뀜
+const PREDICTION_STATS_SEASONS = [2026, 2025]; // player.js의 STATS_SEASONS와 동일한 폴백
 const KLEAGUE_CODES = new Set(["KL1", "KL2"]);
 const KFA_CODES = new Set(["K3", "K4", "KFA"]); // KFA = 코리아컵(config.js 코드) - K3/K4와 같은 KFA 공식 사이트 폴백 대상
 
@@ -62,6 +65,33 @@ async function getSquadInfoMap(env, teamId) {
     return map;
   } catch {
     return {};
+  }
+}
+
+// 경기예측 탭(2026-12-19)용 - 선발 선수 시즌 득점/도움/출전 합산치. 선수 상세 캐시(player:{id},
+// 1시간)와는 별도로 6시간 캐싱한다(선발 전원 스탯을 경기마다 새로 긁으면 비용이 크다).
+async function getCachedPlayerSeasonStats(env, playerId) {
+  const cacheKey = `playerstats:${playerId}`;
+  const cached = await getJSON(env, cacheKey);
+  if (cached) return cached;
+
+  try {
+    const statsRes = await Promise.all(
+      PREDICTION_STATS_SEASONS.map((season) => apiFootball.getPlayerStats(env, playerId, season).catch(() => null))
+    );
+    const allStatistics = statsRes.flatMap((r) => r?.response?.[0]?.statistics || []);
+    const summed = allStatistics.reduce(
+      (acc, s) => ({
+        appearances: acc.appearances + (s.games?.appearences || 0),
+        goals: acc.goals + (s.goals?.total || 0),
+        assists: acc.assists + (s.goals?.assists || 0),
+      }),
+      { appearances: 0, goals: 0, assists: 0 }
+    );
+    await putJSON(env, cacheKey, summed, { expirationTtl: PLAYER_STATS_CACHE_TTL_SECONDS });
+    return summed;
+  } catch {
+    return { appearances: 0, goals: 0, assists: 0 };
   }
 }
 
@@ -370,6 +400,21 @@ export async function buildMatchDetail(env, id) {
     }
   }
 
+  // 경기예측 탭용 - 확정 선발 11+11명의 이번 시즌 득점/도움/출전 합산치를 모은다. 교체 명단은
+  // 평점 계산에 쓰지 않아 제외.
+  let playerStatsByPlayerId = {};
+  if (match.lineups.length >= 2) {
+    try {
+      const startIds = [...new Set(match.lineups.flatMap((l) => l.startXI.map((p) => p.id)))];
+      const statsList = await Promise.all(startIds.map((pid) => getCachedPlayerSeasonStats(env, pid)));
+      startIds.forEach((pid, i) => {
+        playerStatsByPlayerId[pid] = statsList[i];
+      });
+    } catch (err) {
+      console.error("lineup prediction player stats fetch failed:", err);
+    }
+  }
+
   // API-Football 쪽이 쿼터 소진 등으로 비어있는 항목(득점/교체/통계/라인업)만, K리그에 한해
   // kleague.com 매치센터로 채운다 - 이미 값이 있으면 건드리지 않는다.
   await fillFromKLeague(env, match);
@@ -407,6 +452,13 @@ export async function buildMatchDetail(env, id) {
 
   // 국가대표 경기(친선경기/네이션스리그/유로/월드컵/아시안컵/아시안게임)는 경기 상세 화면에도
   // 양 팀 FIFA 랭킹을 붙여준다(2026-09-30 사용자 요청 - 팀 정보 화면에만 나오던 걸 경기 상세에도).
+  // 순위표는 리그 순위 표시(클럽 경기)와 경기예측 탭(아래) 둘 다에 쓰여서 분기 밖에서 항상 불러온다.
+  // 국가대표 친선경기 등은 애초에 이 블롭에 없어 groups가 빈 배열로 빠지고, 아래 경기예측도 자연히
+  // ready:false로 빠진다.
+  const standingsBlob = await getJSON(env, KV_KEYS.standings);
+  const groups = standingsBlob?.byCode?.[match.competition.code]?.standings || [];
+  const flatStandingsTable = groups.flatMap((g) => g.table || []);
+
   if (NATIONAL_TEAM_COMPETITION_CODES.has(match.competition.code)) {
     const [homeRanking, awayRanking] = await Promise.all([
       findFifaRanking(env, match.homeTeam.name),
@@ -419,9 +471,7 @@ export async function buildMatchDetail(env, id) {
     // (2026-10-11 사용자 요청 - "경기 정보 들어가면 각 리그에 맞게 피파랭킹처럼 리그 순위 표시해줘").
     // 순수 토너먼트(FA컵 등)는 순위표 자체가 없어 조용히 생략된다. 등락(positionChange)은
     // refreshApiFootballStandings.js가 매 갱신마다 직접 계산해서 같이 저장해둔 값을 그대로 쓴다.
-    const standingsBlob = await getJSON(env, KV_KEYS.standings);
-    const groups = standingsBlob?.byCode?.[match.competition.code]?.standings || [];
-    const findRow = (teamId) => groups.flatMap((g) => g.table || []).find((row) => row.team.id === teamId);
+    const findRow = (teamId) => flatStandingsTable.find((row) => row.team.id === teamId);
     const homeRow = findRow(match.homeTeam.id);
     const awayRow = findRow(match.awayTeam.id);
     if (homeRow) {
@@ -432,6 +482,15 @@ export async function buildMatchDetail(env, id) {
       match.awayTeam.leaguePosition = awayRow.position;
       match.awayTeam.leaguePositionChange = awayRow.positionChange ?? null;
     }
+  }
+
+  // 경기예측 탭(2026-12-19) - 라인업/순위표가 둘 다 있어야 의미가 있고, 없으면 buildLineupPrediction이
+  // 알아서 {ready:false}로 빠진다. 선수 스탯 호출 일부 실패 등으로 전체가 죽지 않도록 방어.
+  try {
+    match.lineupPrediction = buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId);
+  } catch (err) {
+    console.error("lineup prediction build failed:", err);
+    match.lineupPrediction = { ready: false };
   }
 
   const cacheKey = `${KV_KEYS.detailPrefix}${id}`;
