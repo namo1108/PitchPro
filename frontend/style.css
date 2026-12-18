@@ -4164,6 +4164,168 @@ table.standings-table {
   }
 }
 
+/* 경기예측 탭 - 좌우 분할 피치 + 포메이션/전술 슬라이더 시뮬레이터(2026-12-18 확장) */
+.lp2-pitch-wrap {
+  background: repeating-linear-gradient(90deg, #1e4423, #1e4423 10%, #234e29 10%, #234e29 20%);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 14px;
+}
+
+.lp2-pitch-tags {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.lp2-pitch-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lp2-pitch-tag.away {
+  flex-direction: row-reverse;
+}
+
+.lp2-pitch-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.lp2-pitch-line-rect,
+.lp2-pitch-line {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 0.4;
+}
+
+.lp2-tok-circle {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 0.45;
+}
+
+.lp2-tok.away .lp2-tok-circle {
+  fill: #5a8bff;
+}
+
+.lp2-tok.makeshift .lp2-tok-circle {
+  stroke: var(--gold);
+  stroke-width: 0.7;
+}
+
+.lp2-tok-number {
+  font-size: 2.6px;
+  font-weight: 800;
+  fill: #06140d;
+  text-anchor: middle;
+}
+
+.lp2-tok.away .lp2-tok-number {
+  fill: #fff;
+}
+
+.lp2-tok-rating {
+  font-size: 1.9px;
+  font-weight: 800;
+  fill: var(--gold);
+  text-anchor: middle;
+}
+
+.lp2-tok-name-bg {
+  fill: rgba(0, 0, 0, 0.55);
+}
+
+.lp2-tok-name {
+  font-size: 2.1px;
+  font-weight: 700;
+  fill: #fff;
+  text-anchor: middle;
+}
+
+.lp2-formation-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.lp2-formation-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lp2-formation-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06140d;
+}
+
+.lp2-sliders {
+  margin-bottom: 10px;
+}
+
+.lp2-slider-row {
+  display: grid;
+  grid-template-columns: 70px 1fr 30px;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.lp2-slider-row label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.lp2-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.lp2-slider-row output {
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.lp2-slider-hint {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: -4px 0 0;
+}
+
+.lp2-slot-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12.5px;
+}
+
+.lp2-disclaimer {
+  margin-top: 10px;
+}
+
 /* 알림 종류별/소리 on-off 스위치 - 네이티브 체크박스를 시각적으로 숨기고 트랙+손잡이로 그린다. */
 .toggle-switch {
   position: relative;

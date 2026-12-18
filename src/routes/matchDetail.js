@@ -39,7 +39,7 @@ import {
 import { findAiscoreMatchId, fetchAiscoreStatistics } from "../lib/aiscoreMatchCenter.js";
 import { findScoremanMatchId, fetchScoremanStatistics } from "../lib/scoremanMatchCenter.js";
 import { findFlashscoreMatchId, fetchFlashscoreStatistics } from "../lib/flashscoreMatchCenter.js";
-import { buildLineupPrediction } from "../lib/lineupPrediction.js";
+import { buildLineupPrediction, buildPlayerPool } from "../lib/lineupPrediction.js";
 
 const LIVE_STATUSES = new Set(["IN_PLAY", "PAUSED"]);
 const SQUAD_PHOTO_CACHE_TTL_SECONDS = 6 * 60 * 60; // 스쿼드 사진은 자주 안 바뀌어 넉넉히 캐싱
@@ -400,14 +400,15 @@ export async function buildMatchDetail(env, id) {
     }
   }
 
-  // 경기예측 탭용 - 확정 선발 11+11명의 이번 시즌 득점/도움/출전 합산치를 모은다. 교체 명단은
-  // 평점 계산에 쓰지 않아 제외.
+  // 경기예측 탭용 - 선발+교체 전원의 이번 시즌 득점/도움/출전 합산치를 모은다. 포메이션/선수 교체
+  // 시뮬레이터(2026-12-18 확장)에서 교체 선수도 선택지로 보여주려면 교체 선수 스탯도 필요해서,
+  // 평점 계산에서 제외했던 교체 명단도 포함시킨다.
   let playerStatsByPlayerId = {};
   if (match.lineups.length >= 2) {
     try {
-      const startIds = [...new Set(match.lineups.flatMap((l) => l.startXI.map((p) => p.id)))];
-      const statsList = await Promise.all(startIds.map((pid) => getCachedPlayerSeasonStats(env, pid)));
-      startIds.forEach((pid, i) => {
+      const allIds = [...new Set(match.lineups.flatMap((l) => [...l.startXI, ...l.substitutes].map((p) => p.id)))];
+      const statsList = await Promise.all(allIds.map((pid) => getCachedPlayerSeasonStats(env, pid)));
+      allIds.forEach((pid, i) => {
         playerStatsByPlayerId[pid] = statsList[i];
       });
     } catch (err) {
@@ -488,6 +489,11 @@ export async function buildMatchDetail(env, id) {
   // 알아서 {ready:false}로 빠진다. 선수 스탯 호출 일부 실패 등으로 전체가 죽지 않도록 방어.
   try {
     match.lineupPrediction = buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId);
+    // 포메이션/전술/선수 교체 시뮬레이터(2026-12-18 확장) - 프론트가 그 자리에서 재계산할 수 있게
+    // 선발+교체 전원의 서브스코어와 팀 강도를 같이 내려준다. 순위표/라인업이 없으면 null로 빠지므로
+    // 조용히 생략(기존 ready:false 폴백과 동일 패턴).
+    const pool = buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId);
+    if (pool) match.lineupPrediction.pool = pool;
   } catch (err) {
     console.error("lineup prediction build failed:", err);
     match.lineupPrediction = { ready: false };

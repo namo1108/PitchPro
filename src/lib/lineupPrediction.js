@@ -15,7 +15,7 @@ function clamp(x, a, b) {
 // 튀는 걸 완만하게 눌러준다(비율 1.0 쪽으로 20% 당겨 씀).
 const SHRINK = 0.8;
 
-function leagueAverages(flatTable) {
+export function leagueAverages(flatTable) {
   let totalFor = 0;
   let totalAgainst = 0;
   let totalGames = 0;
@@ -30,7 +30,7 @@ function leagueAverages(flatTable) {
 
 // flatTable: 순위표 행 배열(여러 조/컨퍼런스가 있으면 미리 평탄화해서 넘긴다) - handleStandings/
 // matchDetail.js가 이미 쓰는 { team:{id}, playedGames, goalsFor, goalsAgainst } 모양 그대로.
-function teamStrengthFromStandings(flatTable, teamId, avgs) {
+export function teamStrengthFromStandings(flatTable, teamId, avgs) {
   const row = flatTable.find((r) => String(r.team.id) === String(teamId));
   if (!row || !row.playedGames || !avgs?.avgFor || !avgs?.avgAgainst) return null;
   const rawAttack = row.goalsFor / row.playedGames / avgs.avgFor;
@@ -42,7 +42,7 @@ function teamStrengthFromStandings(flatTable, teamId, avgs) {
 }
 
 // API-Football 라인업의 position은 보통 G/D/M/F 한 글자 - 혹시 다른 값이 오면 중원으로 취급.
-function normalizePos(pos) {
+export function normalizePos(pos) {
   const p = String(pos || "").toUpperCase();
   return ["G", "D", "M", "F"].includes(p) ? p : "M";
 }
@@ -61,7 +61,7 @@ const DISPLAY_BLEND = { G: [0, 1], D: [0.25, 0.75], M: [0.5, 0.5], F: [0.8, 0.2]
 
 // seasonStats: {appearances, goals, assists} (여러 대회 합산) - 없으면(신예/교체 전용 등) 포지션
 // 평균치로 간주해 보너스 없이 팀 기본값 그대로 쓴다.
-function playerSubScores(pos, teamStrength, seasonStats) {
+export function playerSubScores(pos, teamStrength, seasonStats) {
   const attackBase = 50 + (teamStrength.attack - 1) * 100 * TEAM_ATTACK_WEIGHT[pos];
   const defenseBase = 50 + (1 - teamStrength.defense) * 100 * TEAM_DEFENSE_WEIGHT[pos];
 
@@ -207,5 +207,56 @@ export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPl
     winProb: { home: homeWinPct, draw: drawPct, away: awayWinPct },
     expectedGoals: { home: Math.round(expectedHome * 100) / 100, away: Math.round(expectedAway * 100) / 100 },
     topScorelines: topScorelines(M, 3),
+  };
+}
+
+// "경기예측" 탭을 좌우 분할 피치 + 포메이션/전술 슬라이더가 있는 시뮬레이터로 확장(2026-12-18 요청)
+// 하면서 추가 - 프론트(frontend/js/lineupPredictionSim.js, 수식을 반드시 이 파일과 맞춰야 함)가
+// 포메이션/슬라이더/선수 교체를 바꿀 때마다 처음부터 다시 계산할 수 있도록, buildLineupPrediction이
+// 내부적으로만 쓰던 teamStrength/avgFor와 "선발+교체 전원"의 서브스코어를 그대로 내려준다. 기존
+// buildLineupPrediction은 건드리지 않고(하위 호환), 반환 모양이 다른 별도 함수로 추가한다.
+export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId = {}) {
+  if (!match.lineups || match.lineups.length < 2) return null;
+  if (!flatStandingsTable || !flatStandingsTable.length) return null;
+
+  const homeLineup = match.lineups.find((l) => String(l.teamId) === String(match.homeTeam.id));
+  const awayLineup = match.lineups.find((l) => String(l.teamId) === String(match.awayTeam.id));
+  if (!homeLineup?.startXI?.length || !awayLineup?.startXI?.length) return null;
+
+  const avgs = leagueAverages(flatStandingsTable);
+  const homeStrength = avgs && teamStrengthFromStandings(flatStandingsTable, match.homeTeam.id, avgs);
+  const awayStrength = avgs && teamStrengthFromStandings(flatStandingsTable, match.awayTeam.id, avgs);
+  if (!homeStrength || !awayStrength) return null;
+
+  const buildPoolSide = (lineup, strength) => {
+    const startIds = new Set(lineup.startXI.map((p) => String(p.id)));
+    const everyone = [...lineup.startXI, ...(lineup.substitutes || [])];
+    return {
+      teamId: lineup.teamId,
+      formation: lineup.formation || null,
+      strength,
+      players: everyone.map((p) => {
+        const pos = normalizePos(p.position);
+        const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id]);
+        return {
+          id: p.id,
+          name: p.name,
+          number: p.number,
+          position: pos,
+          baselineAttack: sub.baselineAttack,
+          baselineDefense: sub.baselineDefense,
+          attack: sub.attack,
+          defense: sub.defense,
+          rating: playerRating(sub, pos),
+          inStartXI: startIds.has(String(p.id)),
+        };
+      }),
+    };
+  };
+
+  return {
+    avgFor: avgs.avgFor,
+    home: buildPoolSide(homeLineup, homeStrength),
+    away: buildPoolSide(awayLineup, awayStrength),
   };
 }

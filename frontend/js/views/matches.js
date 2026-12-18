@@ -30,6 +30,7 @@ import { getTheme } from "../theme.js";
 import { isLoggedIn, authFetch, getToken } from "../auth.js";
 import { trackEvent } from "../analytics.js";
 import { openNotifyMatchesPicker } from "../notifyTeamsPicker.js";
+import { FORMATIONS, assignFormation, recompute, DEFAULT_SLIDERS } from "../lineupPredictionSim.js";
 
 const state = {
   dayOffset: 0,
@@ -1915,16 +1916,10 @@ function predictionPlayerRows(players) {
   ).join("");
 }
 
-// 경기예측 탭(2026-12-19 요청) - 라인업 발표 후에만 의미가 있고(lib/lineupPrediction.js가 백엔드에서
-// 이미 ready 여부를 판단해 보내줌), 바텀탭 AI분석의 승부예측 바(.prediction-bar/.prediction-seg)와
-// 톤앤매너를 맞추려고 같은 CSS 클래스를 재사용한다. 여기 선수 평점은 실제 스카우팅 능력치가 아니라
-// 팀 시즌 기록 + 개인 득점/도움 기여도로 만든 추정치라 고지 문구를 꼭 남긴다.
-function renderLineupPrediction(m) {
+// 경기예측 탭의 읽기 전용 폴백(구버전 캐시 응답 등 m.lineupPrediction.pool이 없을 때만 씀) -
+// 2026-12-18에 좌우 분할 피치+포메이션/전술 시뮬레이터로 확장되기 전의 원래 구현.
+function renderLineupPredictionReadOnly(m) {
   const pred = m.lineupPrediction;
-  if (!pred?.ready) {
-    return '<div class="empty-state">라인업이 발표되면 선수 능력치 기반 예측을 볼 수 있어요.</div>';
-  }
-
   const homeName = m.homeTeam.shortName || m.homeTeam.name;
   const awayName = m.awayTeam.shortName || m.awayTeam.name;
   const { home, away, winProb, expectedGoals, topScorelines } = pred;
@@ -1955,6 +1950,256 @@ function renderLineupPrediction(m) {
       <p class="match-analysis-text">※ 선수 능력치는 팀 시즌 기록과 개인 득점/도움 기여도로 추정한 참고용 수치이며, 실제 스카우팅 데이터가 아닙니다.</p>
     </div>
   `;
+}
+
+const LP2_FORMATION_KEYS = Object.keys(FORMATIONS);
+const LP2_SLIDER_DEFS = [
+  ["line", "라인 높이", "올리면 공격 ↑, 대신 뒷공간 허용 ↑"],
+  ["press", "압박 강도", "올리면 공격·수비 모두 소폭 ↑"],
+  ["width", "공격 폭", "적당히 넓힐 때 가장 효과적"],
+  ["tempo", "템포", "올리면 공격 ↑"],
+];
+
+// 경기예측 탭(2026-12-19 최초 구현, 2026-12-18 좌우 분할 피치+포메이션/전술 슬라이더+선수 교체
+// 시뮬레이터로 확장) - 라인업 발표 후에만 의미가 있고(lib/lineupPrediction.js가 백엔드에서 이미
+// ready 여부를 판단해 보내줌), 바텀탭 AI분석의 승부예측 바(.prediction-bar/.prediction-seg)와
+// 톤앤매너를 맞추려고 같은 CSS 클래스를 재사용한다. 실제 "발표된 라인업"은 초기 상태일 뿐, 사용자가
+// 포메이션/전술/선수를 바꿔보면 그 자리에서(frontend/js/lineupPredictionSim.js, 전부 클라이언트
+// 계산) 다시 계산된다 - 서버에 저장되지 않고 탭을 벗어나면 초기화된다.
+function renderLineupPrediction(m) {
+  const pred = m.lineupPrediction;
+  if (!pred?.ready) {
+    return '<div class="empty-state">라인업이 발표되면 선수 능력치 기반 예측을 볼 수 있어요.</div>';
+  }
+  if (!pred.pool) return renderLineupPredictionReadOnly(m);
+
+  const homeName = m.homeTeam.shortName || m.homeTeam.name;
+  const awayName = m.awayTeam.shortName || m.awayTeam.name;
+
+  const sideControls = (side, name) => `
+    <div class="lineup-pred-team" data-lp2-side="${side}">
+      <div class="lineup-pred-team-title">${escapeHtml(name)}</div>
+      <div class="lp2-formation-row" data-lp2-side="${side}">
+        ${LP2_FORMATION_KEYS.map((f) => `<button type="button" class="lp2-formation-btn" data-side="${side}" data-formation="${f}">${f}</button>`).join("")}
+      </div>
+      <div class="lp2-sliders">
+        ${LP2_SLIDER_DEFS.map(
+          ([key, label, hint]) => `
+          <div class="lp2-slider-row">
+            <label>${label}</label>
+            <input type="range" min="0" max="100" step="5" value="50" data-side="${side}" data-slider="${key}" aria-label="${label}" />
+            <output data-side="${side}" data-slider-output="${key}">50</output>
+          </div>
+          <small class="lp2-slider-hint">${hint}</small>
+        `
+        ).join("")}
+      </div>
+      <div class="lp2-slot-table" id="lp2-slots-${side}"></div>
+    </div>
+  `;
+
+  return `
+    <div id="lp2-root">
+      <div class="ai-section ai-prediction">
+        <div class="ai-section-title">🔮 승부예측</div>
+        <div class="prediction-bar">
+          <div class="prediction-seg home" id="lp2-seg-home"></div>
+          <div class="prediction-seg draw" id="lp2-seg-draw"></div>
+          <div class="prediction-seg away" id="lp2-seg-away"></div>
+        </div>
+        <p class="match-analysis-text" id="lp2-xg-text"></p>
+        <p class="match-analysis-text" id="lp2-scorelines-text"></p>
+      </div>
+
+      <div class="lp2-pitch-wrap">
+        <div class="lp2-pitch-tags">
+          <span class="lp2-pitch-tag home">${crestImg(m.homeTeam, "team-crest")}${escapeHtml(homeName)}</span>
+          <span class="lp2-pitch-tag away">${escapeHtml(awayName)}${crestImg(m.awayTeam, "team-crest")}</span>
+        </div>
+        <svg id="lp2-pitch-svg" class="lp2-pitch-svg" viewBox="0 0 105 68" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+
+      <div class="lineup-pred-teams lp2-controls">
+        ${sideControls("home", homeName)}
+        ${sideControls("away", awayName)}
+      </div>
+
+      <p class="match-analysis-text lp2-disclaimer">⚠ 포메이션/전술/선수 교체는 가상의 시뮬레이션이며 실제 경기 예측이 아니에요 - 탭을 벗어나면 초기화돼요. 선수 능력치는 팀 시즌 기록과 개인 득점/도움 기여도로 추정한 참고용 수치입니다.</p>
+    </div>
+  `;
+}
+
+function lp2PitchLinesSvg() {
+  return `
+    <rect x="0.3" y="0.3" width="104.4" height="67.4" class="lp2-pitch-line-rect" />
+    <line x1="52.5" y1="0.3" x2="52.5" y2="67.7" class="lp2-pitch-line" />
+    <circle cx="52.5" cy="34" r="9.15" class="lp2-pitch-line" />
+    <rect x="0.3" y="13.84" width="16.5" height="40.32" class="lp2-pitch-line" />
+    <rect x="88.2" y="13.84" width="16.5" height="40.32" class="lp2-pitch-line" />
+  `;
+}
+
+function lp2TokenSvg(p, mirror) {
+  const x = mirror ? 105 - p.x : p.x;
+  const y = p.y;
+  const lastName = p.name.split(" ").slice(-1)[0];
+  const cls = mirror ? "away" : "home";
+  return `
+    <g class="lp2-tok ${cls}${p.makeshift ? " makeshift" : ""}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+      <circle r="3.4" class="lp2-tok-circle" />
+      <text y="1" class="lp2-tok-number">${p.number ?? ""}</text>
+      <text y="-4.2" class="lp2-tok-rating">${p.rating}</text>
+      <rect x="-7.6" y="4.2" width="15.2" height="3.4" rx="1.6" class="lp2-tok-name-bg" />
+      <text y="6.6" class="lp2-tok-name">${escapeHtml(lastName)}</text>
+    </g>
+  `;
+}
+
+function lp2BuildPitchSvgInner(homeXI, awayXI) {
+  return lp2PitchLinesSvg() + homeXI.map((p) => lp2TokenSvg(p, false)).join("") + awayXI.map((p) => lp2TokenSvg(p, true)).join("");
+}
+
+function lp2BuildSlotRowsHtml(xi, allPlayers) {
+  return xi
+    .map((p, i) => {
+      const bucket = p.position;
+      const options = allPlayers
+        .filter((q) => q.position === bucket || String(q.id) === String(p.id))
+        .slice()
+        .sort((a, b) => b.rating - a.rating);
+      const optionsHtml = options
+        .map(
+          (q) =>
+            `<option value="${q.id}" ${String(q.id) === String(p.id) ? "selected" : ""}>${q.inStartXI ? "" : "(벤치) "}${q.number ?? ""} ${escapeHtml(q.name)} · ${q.rating}</option>`
+        )
+        .join("");
+      return `
+        <div class="lineup-pred-row">
+          <span class="lineup-pred-pos">${PREDICTION_POS_LABEL[bucket] || bucket}</span>
+          <select class="lp2-slot-select" data-slot-index="${i}">${optionsHtml}</select>
+          <span class="lineup-pred-rating">${p.rating}</span>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+// 백엔드가 알려준 발표된 라인업의 실제 포지션 구성(G/D/M/F 인원수)과 정확히 일치하는 포메이션 프리셋을
+// 찾아 초기 상태로 쓴다 - 못 찾으면(아주 드문 구성) "4-3-3"으로 시작(이후 assignFormation이 소집
+// 명단에서 알아서 채운다).
+function lp2MatchFormationKey(sidePool) {
+  const counts = { G: 0, D: 0, M: 0, F: 0 };
+  sidePool.players.filter((p) => p.inStartXI).forEach((p) => (counts[p.position] = (counts[p.position] || 0) + 1));
+  for (const [key, cols] of Object.entries(FORMATIONS)) {
+    const need = { G: 0, D: 0, M: 0, F: 0 };
+    cols.forEach(([b, c]) => (need[b] += c));
+    if (need.G === counts.G && need.D === counts.D && need.M === counts.M && need.F === counts.F) return key;
+  }
+  return "4-3-3";
+}
+
+// renderLineupPrediction(m)이 그린 정적 뼈대(포메이션 버튼/슬라이더/빈 피치·표 컨테이너)에 실제
+// 상호작용을 붙인다 - 상태(포메이션/슬라이더/선수 교체)는 이 함수의 클로저 안에만 있고 어디에도
+// 저장되지 않아, 탭을 벗어났다 다시 들어오면(renderMatchDetail이 다시 호출되며) 발표된 라인업
+// 그대로 리셋된다.
+function initLineupPredictionSim(container, m) {
+  const rootEl = container.querySelector("#lp2-root");
+  if (!rootEl) return;
+  const pool = m.lineupPrediction?.pool;
+  if (!pool) return;
+
+  const homeName = m.homeTeam.shortName || m.homeTeam.name;
+  const awayName = m.awayTeam.shortName || m.awayTeam.name;
+
+  const state = {
+    home: { formation: lp2MatchFormationKey(pool.home), sliders: { ...DEFAULT_SLIDERS } },
+    away: { formation: lp2MatchFormationKey(pool.away), sliders: { ...DEFAULT_SLIDERS } },
+  };
+  const startIds = (side) => pool[side].players.filter((p) => p.inStartXI).map((p) => p.id);
+  state.home.xi = assignFormation(pool.home.players, startIds("home"), state.home.formation);
+  state.away.xi = assignFormation(pool.away.players, startIds("away"), state.away.formation);
+
+  function renderPitch() {
+    rootEl.querySelector("#lp2-pitch-svg").innerHTML = lp2BuildPitchSvgInner(state.home.xi, state.away.xi);
+  }
+
+  function renderSlots(side) {
+    const containerEl = rootEl.querySelector(`#lp2-slots-${side}`);
+    containerEl.innerHTML = lp2BuildSlotRowsHtml(state[side].xi, pool[side].players);
+    containerEl.querySelectorAll("select[data-slot-index]").forEach((sel) => {
+      sel.addEventListener("change", () => onSlotChange(side, Number(sel.dataset.slotIndex), sel.value));
+    });
+  }
+
+  function renderResult() {
+    const result = recompute({
+      homeXI: state.home.xi,
+      awayXI: state.away.xi,
+      homeTeamStrength: pool.home.strength,
+      awayTeamStrength: pool.away.strength,
+      avgFor: pool.avgFor,
+      homeSliders: state.home.sliders,
+      awaySliders: state.away.sliders,
+    });
+    const segHome = rootEl.querySelector("#lp2-seg-home");
+    const segDraw = rootEl.querySelector("#lp2-seg-draw");
+    const segAway = rootEl.querySelector("#lp2-seg-away");
+    segHome.style.width = `${result.winProb.home}%`;
+    segHome.textContent = `${result.winProb.home}%`;
+    segDraw.style.width = `${result.winProb.draw}%`;
+    segDraw.textContent = `${result.winProb.draw}%`;
+    segAway.style.width = `${result.winProb.away}%`;
+    segAway.textContent = `${result.winProb.away}%`;
+    rootEl.querySelector("#lp2-xg-text").textContent =
+      `예상 스코어 ${result.expectedGoals.home.toFixed(1)} - ${result.expectedGoals.away.toFixed(1)} (${homeName} vs ${awayName})`;
+    rootEl.querySelector("#lp2-scorelines-text").textContent =
+      `가장 유력한 스코어: ${result.topScorelines.map((s) => `${s.home}-${s.away} (${s.pct}%)`).join(", ")}`;
+  }
+
+  function onFormationChange(side, formationKey) {
+    state[side].formation = formationKey;
+    state[side].xi = assignFormation(pool[side].players, state[side].xi.map((p) => p.id), formationKey);
+    rootEl.querySelectorAll(`.lp2-formation-btn[data-side="${side}"]`).forEach((b) => {
+      b.classList.toggle("active", b.dataset.formation === formationKey);
+    });
+    renderPitch();
+    renderSlots(side);
+    renderResult();
+  }
+
+  function onSlotChange(side, slotIndex, newPlayerId) {
+    const newPlayer = pool[side].players.find((p) => String(p.id) === String(newPlayerId));
+    if (!newPlayer) return;
+    const xi = state[side].xi;
+    const oldSlot = xi[slotIndex];
+    const swapIndex = xi.findIndex((p, i) => i !== slotIndex && String(p.id) === String(newPlayerId));
+    if (swapIndex > -1) {
+      xi[swapIndex] = { ...oldSlot, x: xi[swapIndex].x, y: xi[swapIndex].y, position: xi[swapIndex].position };
+    }
+    xi[slotIndex] = { ...newPlayer, x: oldSlot.x, y: oldSlot.y, position: oldSlot.position };
+    renderPitch();
+    renderSlots(side);
+    renderResult();
+  }
+
+  function onSliderChange(side, key, value) {
+    state[side].sliders[key] = Number(value);
+    rootEl.querySelector(`output[data-side="${side}"][data-slider-output="${key}"]`).textContent = value;
+    renderResult();
+  }
+
+  rootEl.querySelectorAll(".lp2-formation-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.formation === state[btn.dataset.side].formation);
+    btn.addEventListener("click", () => onFormationChange(btn.dataset.side, btn.dataset.formation));
+  });
+  rootEl.querySelectorAll("input[data-slider]").forEach((inp) => {
+    inp.addEventListener("input", () => onSliderChange(inp.dataset.side, inp.dataset.slider, inp.value));
+  });
+
+  renderPitch();
+  renderSlots("home");
+  renderSlots("away");
+  renderResult();
 }
 
 function renderMatchAnalysis(m) {
@@ -2630,6 +2875,8 @@ function renderMatchDetail(m) {
   });
 
   el.detailContent.querySelectorAll("[data-dominance-chart]").forEach((wrap) => wireDominanceChart(wrap));
+
+  initLineupPredictionSim(el.detailContent, m);
 
   const DETAIL_TAB_ORDER = ["info", "lineup", "prediction", "stats", "h2h", "standings"];
 
