@@ -126,11 +126,38 @@ export async function getCurrentSubscription() {
 }
 
 // 특정 경기 하나를 알림 대상으로 켜거나 끈다. 구독이 없으면 새로 만든다.
+//
+// watch=false(끄기)인데 애초에 구독 자체가 없으면(권한을 거부했거나 아직 한 번도 허용 안 한 경우)
+// 서버에 알릴 것도 없으니 바로 성공 처리한다 - 예전엔 끄기 요청도 매번 ensureSubscribed()를 타서
+// 권한이 없을 때마다 알림 권한 팝업/실패 안내가 뜨는 원인이 됐었다(2026-12-19 제보 - "종모양
+// 클릭하면 계속 팝업 뜬다"는 사실 대부분 이미 꺼져 있던 걸 또 끄려다 생긴 헛된 권한 시도였다).
 export async function setMatchWatch(matchId, watch) {
+  if (!watch) {
+    const existing = await getCurrentSubscription();
+    if (!existing) return true;
+    const { ok, data } = await fetchJSONPost("/push/watch-match", { endpoint: existing.endpoint, matchId, watch });
+    return ok && data?.status === "ok";
+  }
   const subscription = await ensureSubscribed();
   if (!subscription) return false;
   const { ok, data } = await fetchJSONPost("/push/watch-match", { endpoint: subscription.endpoint, matchId, watch });
   return ok && data?.status === "ok";
+}
+
+// 알림 벨/체크박스를 눌렀는데 구독이 끝내 안 되면(권한 거부 등) 호출부가 보여줄 안내 문구 - 예전엔
+// 호출부마다 각자 alert()를 띄워서, 이미 거부된 상태에서 경기를 여러 개 고르면(리그 일괄 선택
+// 모달 등) 클릭할 때마다 매번 똑같은 팝업이 뜨는 문제가 있었다(2026-12-19 제보). 세션당 한 번만
+// 띄우고, 완전히 "차단"된 상태면 설정에서 허용해야 한다는 걸 명확히 알려준다.
+let watchFailureAlertShownThisSession = false;
+export function explainWatchFailure() {
+  if (watchFailureAlertShownThisSession) return;
+  watchFailureAlertShownThisSession = true;
+  const blocked = typeof Notification !== "undefined" && Notification.permission === "denied";
+  alert(
+    blocked
+      ? "알림이 차단되어 있어요. 브라우저(또는 앱)의 사이트 설정에서 알림 권한을 허용한 뒤 다시 시도해주세요."
+      : "알림을 받으려면 브라우저 알림 권한이 필요합니다."
+  );
 }
 
 function syncNotifyButton(subscribed) {

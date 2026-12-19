@@ -23,7 +23,7 @@ import {
 import { goToTeam } from "./teamDetail.js";
 import { goToPlayer } from "./playerDetail.js";
 import { isWatched, toggleWatch } from "../watchlist.js";
-import { setMatchWatch } from "../push.js";
+import { setMatchWatch, explainWatchFailure } from "../push.js";
 import { isFavorite, toggleFavorite } from "../favorites.js";
 import { saveViewState } from "../viewState.js";
 import { getTheme } from "../theme.js";
@@ -1175,7 +1175,7 @@ function attachWatchBells(root, onToggle) {
         bellEl.classList.toggle("active", reverted);
         bellEl.textContent = reverted ? "🔔" : "🔕";
         onToggle?.();
-        alert("알림을 받으려면 브라우저 알림 권한이 필요합니다.");
+        explainWatchFailure();
       }
     });
   });

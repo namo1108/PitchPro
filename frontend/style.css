@@ -7238,7 +7238,32 @@ html[data-toss-app] .career-advance-bar {
   font-size: 12.5px;
   color: var(--text-secondary);
   line-height: 1.5;
+  margin: 0;
+}
+
+.notify-picker-hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   margin: 0 0 14px;
+}
+
+.notify-picker-selectall {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.notify-picker-selectall input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
 }
 
 /* K리그2 승격 플레이오프 경기 규칙 팝업(2026-11-29) - points-info-card를 그대로 재사용. */

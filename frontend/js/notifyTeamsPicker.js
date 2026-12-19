@@ -12,7 +12,7 @@
 // 만든 것뿐이다 - 새로운 저장 방식이 아니라 기존 방식을 모아서 보여주는 UI.
 import { crestImg, escapeHtml } from "./format.js";
 import { isWatched, toggleWatch } from "./watchlist.js";
-import { setMatchWatch } from "./push.js";
+import { setMatchWatch, explainWatchFailure } from "./push.js";
 
 // matches: [{id, homeTeam, awayTeam}, ...] (오늘 이 대회에서 열리는 경기 목록)
 // onChange: 체크 상태가 바뀔 때마다 호출된다(선택) - 이 모달을 띄운 쪽(대회 헤더의 🔔/🔕 아이콘 등)이
@@ -30,7 +30,13 @@ export function openNotifyMatchesPicker(title, matches, onChange) {
     <div class="points-info-backdrop"></div>
     <div class="points-info-card notify-picker-card">
       <div class="points-info-header"><h3>🔔 ${escapeHtml(title)}</h3></div>
-      <p class="notify-picker-hint">알림 받을 경기를 골라서 켜세요.</p>
+      <div class="notify-picker-hint-row">
+        <p class="notify-picker-hint">알림 받을 경기를 골라서 켜세요.</p>
+        <label class="notify-picker-selectall">
+          <input type="checkbox" id="notify-picker-selectall" ${matches.every((m) => isWatched(m.id)) ? "checked" : ""} />
+          전체 선택
+        </label>
+      </div>
       <div class="notify-picker-list">
         ${matches
           .map(
@@ -58,22 +64,38 @@ export function openNotifyMatchesPicker(title, matches, onChange) {
   wrap.querySelector(".points-info-backdrop").addEventListener("click", close);
   wrap.querySelector("#notify-picker-close").addEventListener("click", close);
 
-  wrap.querySelectorAll("[data-notify-match-id]").forEach((input) => {
-    input.addEventListener("change", async () => {
-      const matchId = input.dataset.notifyMatchId;
-      const nowWatched = toggleWatch(matchId);
-      input.checked = nowWatched;
-      onChange?.();
+  // 체크박스 하나를 토글하고 서버에 반영한다 - 전체 선택/해제에서도 그대로 재사용한다.
+  async function applyToggle(input) {
+    const matchId = input.dataset.notifyMatchId;
+    const nowWatched = toggleWatch(matchId);
+    input.checked = nowWatched;
+    onChange?.();
 
-      // setMatchWatch 내부 네트워크 에러 등으로 예외가 던져져도 체크박스 상태는 반드시 되돌려야
-      // 한다(경기 목록의 개별 벨과 동일한 복구 로직).
-      const ok = await setMatchWatch(matchId, nowWatched).catch(() => false);
-      if (!ok) {
-        const reverted = toggleWatch(matchId);
-        input.checked = reverted;
-        onChange?.();
-        alert("알림을 받으려면 브라우저 알림 권한이 필요합니다.");
-      }
-    });
+    // setMatchWatch 내부 네트워크 에러 등으로 예외가 던져져도 체크박스 상태는 반드시 되돌려야
+    // 한다(경기 목록의 개별 벨과 동일한 복구 로직).
+    const ok = await setMatchWatch(matchId, nowWatched).catch(() => false);
+    if (!ok) {
+      const reverted = toggleWatch(matchId);
+      input.checked = reverted;
+      onChange?.();
+      explainWatchFailure();
+    }
+  }
+
+  const matchInputs = [...wrap.querySelectorAll("[data-notify-match-id]")];
+  matchInputs.forEach((input) => {
+    input.addEventListener("change", () => applyToggle(input));
+  });
+
+  // 전체 선택/해제 - 이미 켜진 경기는 건드리지 않고, 목표 상태(전체 켜기/끄기)와 다른 것만 토글한다
+  // (toggleWatch는 "뒤집기"만 지원해서, 이미 원하는 상태인 걸 또 토글하면 안 된다).
+  const selectAllInput = wrap.querySelector("#notify-picker-selectall");
+  selectAllInput.addEventListener("change", async () => {
+    const targetWatched = selectAllInput.checked;
+    const toApply = matchInputs.filter((input) => input.checked !== targetWatched);
+    for (const input of toApply) {
+      await applyToggle(input);
+    }
+    selectAllInput.checked = matchInputs.every((input) => input.checked);
   });
 }
