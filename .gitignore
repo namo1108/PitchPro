@@ -10,3 +10,6 @@ node_modules/
 *.ait
 toss-app/node_modules/
 toss-app/dist/
+
+# 선수능력치 PDF 원본 - 이미 파싱해서 KV(playerability:db:v1)에 올려뒀고 30MB라 git/배포엔 불필요.
+data/

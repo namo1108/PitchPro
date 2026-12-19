@@ -268,6 +268,10 @@ export const KV_KEYS = {
   // 캐시 키 자체가 같이 걸려서(값이 세이브가 아니라 랭킹 배열이라 careerStage 체크로 걸러지긴
   // 하지만) 혼란스러우니 아예 다른 접두사를 쓴다.
   careerLegendsCache: "careerlegends:cache",
+  // 경기예측 탭(2026-12-19) 선수 평점용 FM식 능력치 DB - 사용자가 올린 선수능력치 PDF에서 한 번
+  // 추출해 KV에 통째로 올려둔 이름->평점(0~100) 매핑(수만 명 규모라 워커 번들에 직접 넣지 않음).
+  // 데이터 자체는 wrangler kv로 수동 업로드하며 코드 배포와 별개로 갱신 가능하다.
+  playerAbilityDb: "playerability:db:v1",
 };
 
 export const POINTS_LOG_MAX_ENTRIES = 50;

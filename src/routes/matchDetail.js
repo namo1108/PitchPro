@@ -39,7 +39,7 @@ import {
 import { findAiscoreMatchId, fetchAiscoreStatistics } from "../lib/aiscoreMatchCenter.js";
 import { findScoremanMatchId, fetchScoremanStatistics } from "../lib/scoremanMatchCenter.js";
 import { findFlashscoreMatchId, fetchFlashscoreStatistics } from "../lib/flashscoreMatchCenter.js";
-import { buildLineupPrediction, buildPlayerPool } from "../lib/lineupPrediction.js";
+import { buildLineupPrediction, buildPlayerPool, normalizePlayerName } from "../lib/lineupPrediction.js";
 
 const LIVE_STATUSES = new Set(["IN_PLAY", "PAUSED"]);
 const SQUAD_PHOTO_CACHE_TTL_SECONDS = 6 * 60 * 60; // 스쿼드 사진은 자주 안 바뀌어 넉넉히 캐싱
@@ -92,6 +92,27 @@ async function getCachedPlayerSeasonStats(env, playerId) {
     return summed;
   } catch {
     return { appearances: 0, goals: 0, assists: 0 };
+  }
+}
+
+// 선수능력치 PDF DB(2026-12-19) 이름 매칭용 - 라인업/스쿼드 양쪽 다 p.name이 "T. Yasui"식 약칭이라
+// (실제 확인: API-Football이 비(非)빅5리그 선수는 name 필드 자체를 약칭으로 준다), 선수 프로필
+// 엔드포인트의 firstname/lastname을 따로 모아 전체 이름("Takuya Yasui")을 만든다. 이름은 사실상
+// 안 바뀌는 정적 데이터라 길게(30일) 캐싱한다.
+const PLAYER_FULLNAME_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;
+async function getCachedPlayerFullName(env, playerId) {
+  const cacheKey = `playerfullname:${playerId}`;
+  const cached = await getJSON(env, cacheKey);
+  if (cached) return cached.fullName;
+
+  try {
+    const res = await apiFootball.getPlayerProfile(env, playerId);
+    const p = res.response?.[0]?.player;
+    const fullName = p?.firstname && p?.lastname ? `${p.firstname} ${p.lastname}` : null;
+    await putJSON(env, cacheKey, { fullName }, { expirationTtl: PLAYER_FULLNAME_CACHE_TTL_SECONDS });
+    return fullName;
+  } catch {
+    return null;
   }
 }
 
@@ -404,15 +425,34 @@ export async function buildMatchDetail(env, id) {
   // 시뮬레이터(2026-12-18 확장)에서 교체 선수도 선택지로 보여주려면 교체 선수 스탯도 필요해서,
   // 평점 계산에서 제외했던 교체 명단도 포함시킨다.
   let playerStatsByPlayerId = {};
+  let playerAbilityRatingById = {};
   if (match.lineups.length >= 2) {
+    const allIds = [...new Set(match.lineups.flatMap((l) => [...l.startXI, ...l.substitutes].map((p) => p.id)))];
+
     try {
-      const allIds = [...new Set(match.lineups.flatMap((l) => [...l.startXI, ...l.substitutes].map((p) => p.id)))];
       const statsList = await Promise.all(allIds.map((pid) => getCachedPlayerSeasonStats(env, pid)));
       allIds.forEach((pid, i) => {
         playerStatsByPlayerId[pid] = statsList[i];
       });
     } catch (err) {
       console.error("lineup prediction player stats fetch failed:", err);
+    }
+
+    // 선수능력치 PDF DB(2026-12-19) - 이름이 걸리면 시즌 스탯 보너스 대신 이 평점을 그대로 쓴다.
+    // KV 전체 블롭(이름->평점) 하나를 그대로 읽어온다 - 데이터가 수만 건이라 워커 번들엔 안 넣는다.
+    // 라인업/스쿼드 양쪽 다 p.name이 "T. Yasui"식 약칭이라(실제 API 응답 확인 완료) 매칭에 못 쓰고,
+    // 선수 프로필(firstname/lastname)에서 조합한 전체 이름으로 대조한다.
+    try {
+      const abilityDb = await getJSON(env, KV_KEYS.playerAbilityDb);
+      if (abilityDb) {
+        const fullNames = await Promise.all(allIds.map((pid) => getCachedPlayerFullName(env, pid)));
+        allIds.forEach((pid, i) => {
+          const rating = fullNames[i] && abilityDb[normalizePlayerName(fullNames[i])];
+          if (typeof rating === "number") playerAbilityRatingById[pid] = rating;
+        });
+      }
+    } catch (err) {
+      console.error("player ability db fetch failed:", err);
     }
   }
 
@@ -488,11 +528,11 @@ export async function buildMatchDetail(env, id) {
   // 경기예측 탭(2026-12-19) - 라인업/순위표가 둘 다 있어야 의미가 있고, 없으면 buildLineupPrediction이
   // 알아서 {ready:false}로 빠진다. 선수 스탯 호출 일부 실패 등으로 전체가 죽지 않도록 방어.
   try {
-    match.lineupPrediction = buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId);
+    match.lineupPrediction = buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId, playerAbilityRatingById);
     // 포메이션/전술/선수 교체 시뮬레이터(2026-12-18 확장) - 프론트가 그 자리에서 재계산할 수 있게
     // 선발+교체 전원의 서브스코어와 팀 강도를 같이 내려준다. 순위표/라인업이 없으면 null로 빠지므로
     // 조용히 생략(기존 ready:false 폴백과 동일 패턴).
-    const pool = buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId);
+    const pool = buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId, playerAbilityRatingById);
     if (pool) match.lineupPrediction.pool = pool;
   } catch (err) {
     console.error("lineup prediction build failed:", err);

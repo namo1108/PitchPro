@@ -47,6 +47,22 @@ export function normalizePos(pos) {
   return ["G", "D", "M", "F"].includes(p) ? p : "M";
 }
 
+// 선수능력치 PDF DB(2026-12-19)와 API-Football 라인업 이름을 대조하기 위한 정규화 - 발음기호 제거,
+// 소문자화, 영문자 외 전부 제거 후 토큰을 정렬해 이어붙인다. 토큰 정렬 덕분에 "Heung-Min Son"과
+// "Son Heung-Min" 같은 이름 순서 차이가 같은 키로 모인다. PDF 추출 과정에서 깨진 발음기호(예: Mbappé
+// -> Mbapp�)는 U+FFFD를 지워서 최대한 매칭을 시도하되, 그래도 못 찾으면 호출부가 undefined를 받아
+// 팀 수준 밸런싱으로 자연스럽게 폴백한다.
+export function normalizePlayerName(name) {
+  let s = String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\uFFFD/g, "")
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ");
+  const tokens = s.split(/\s+/).filter(Boolean).sort();
+  return tokens.join(" ");
+}
+
 // 포지션별로 "팀 공격력/수비력"이 그 선수 평점에 얼마나 반영되는지(공격수는 팀 공격력에 크게,
 // 골키퍼는 팀 수비력에 크게 좌우됨 - 참고 아티팩트의 CAT_ADJ와 같은 아이디어).
 const TEAM_ATTACK_WEIGHT = { G: 0, D: 0.25, M: 0.8, F: 1.4 };
@@ -61,9 +77,22 @@ const DISPLAY_BLEND = { G: [0, 1], D: [0.25, 0.75], M: [0.5, 0.5], F: [0.8, 0.2]
 
 // seasonStats: {appearances, goals, assists} (여러 대회 합산) - 없으면(신예/교체 전용 등) 포지션
 // 평균치로 간주해 보너스 없이 팀 기본값 그대로 쓴다.
-export function playerSubScores(pos, teamStrength, seasonStats) {
+// abilityRating: 선수능력치 PDF DB에서 이름이 매칭된 경우의 0~100 능력치(2026-12-19) - 있으면
+// 시즌 스탯 보너스 계산을 통째로 건너뛰고 공격/수비를 이 값으로 덮어쓴다(baseline은 그대로 팀 맥락
+// 유지 - lineupMultipliers가 "팀 평균 대비 이 선수가 얼마나 강한지"를 그대로 반영하게 하기 위함).
+export function playerSubScores(pos, teamStrength, seasonStats, abilityRating) {
   const attackBase = 50 + (teamStrength.attack - 1) * 100 * TEAM_ATTACK_WEIGHT[pos];
   const defenseBase = 50 + (1 - teamStrength.defense) * 100 * TEAM_DEFENSE_WEIGHT[pos];
+
+  if (typeof abilityRating === "number" && Number.isFinite(abilityRating)) {
+    const overridden = clamp(abilityRating, 20, 99);
+    return {
+      baselineAttack: clamp(attackBase, 20, 99),
+      baselineDefense: clamp(defenseBase, 20, 99),
+      attack: overridden,
+      defense: overridden,
+    };
+  }
 
   const apps = seasonStats?.appearances || 0;
   const gpa = apps > 0 ? ((seasonStats.goals || 0) + 0.5 * (seasonStats.assists || 0)) / apps : POS_MEAN_GPA[pos];
@@ -159,7 +188,10 @@ function topScorelines(M, n = 3) {
 // match: canonical match object(homeTeam/awayTeam.id, lineups)
 // flatStandingsTable: 이 대회 순위표 행 배열(여러 조는 미리 평탄화해서 전달)
 // playerStatsByPlayerId: { [playerId]: {appearances, goals, assists} } (이번 시즌 전 대회 합산, 선택)
-export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId = {}) {
+// playerAbilityRatingById: { [playerId]: rating(0~100) } (선수능력치 PDF DB에서 이름 매칭까지 끝낸
+// 결과 - 이름 매칭 자체는 matchDetail.js가 담당한다. 라인업 p.name은 "T. Yasui"식 약칭이라 이 모듈
+// 안에서 직접 매칭하면 거의 항상 실패하기 때문. 매칭 안 된 선수는 기존 시즌 스탯 기반 로직 그대로.)
+export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId = {}, playerAbilityRatingById = {}) {
   if (!match.lineups || match.lineups.length < 2) return { ready: false };
   if (!flatStandingsTable || !flatStandingsTable.length) return { ready: false };
 
@@ -175,7 +207,7 @@ export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPl
   const buildTeamPlayers = (lineup, strength) =>
     lineup.startXI.map((p) => {
       const pos = normalizePos(p.position);
-      const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id]);
+      const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id], playerAbilityRatingById[p.id]);
       return { id: p.id, name: p.name, number: p.number, position: pos, rating: playerRating(sub, pos), sub };
     });
 
@@ -215,7 +247,7 @@ export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPl
 // 포메이션/슬라이더/선수 교체를 바꿀 때마다 처음부터 다시 계산할 수 있도록, buildLineupPrediction이
 // 내부적으로만 쓰던 teamStrength/avgFor와 "선발+교체 전원"의 서브스코어를 그대로 내려준다. 기존
 // buildLineupPrediction은 건드리지 않고(하위 호환), 반환 모양이 다른 별도 함수로 추가한다.
-export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId = {}) {
+export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId = {}, playerAbilityRatingById = {}) {
   if (!match.lineups || match.lineups.length < 2) return null;
   if (!flatStandingsTable || !flatStandingsTable.length) return null;
 
@@ -237,7 +269,7 @@ export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId
       strength,
       players: everyone.map((p) => {
         const pos = normalizePos(p.position);
-        const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id]);
+        const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id], playerAbilityRatingById[p.id]);
         return {
           id: p.id,
           name: p.name,
