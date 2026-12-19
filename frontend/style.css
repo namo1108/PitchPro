@@ -4210,6 +4210,7 @@ table.standings-table {
   fill: var(--accent);
   stroke: #fff;
   stroke-width: 0.45;
+  stroke-linejoin: round;
 }
 
 .lp2-tok.away .lp2-tok-circle {

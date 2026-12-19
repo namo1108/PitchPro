@@ -2046,11 +2046,11 @@ function lp2TokenSvg(p, mirror) {
   const cls = mirror ? "away" : "home";
   return `
     <g class="lp2-tok ${cls}${p.makeshift ? " makeshift" : ""}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
-      <circle r="3.4" class="lp2-tok-circle" />
-      <text y="1" class="lp2-tok-number">${p.number ?? ""}</text>
-      <text y="-4.2" class="lp2-tok-rating">${p.rating}</text>
-      <rect x="-7.6" y="4.2" width="15.2" height="3.4" rx="1.6" class="lp2-tok-name-bg" />
-      <text y="6.6" class="lp2-tok-name">${escapeHtml(lastName)}</text>
+      <path d="M -3.2,-1.4 L -2.1,-2.6 L -1.0,-2.9 L 0,-2.3 L 1.0,-2.9 L 2.1,-2.6 L 3.2,-1.4 L 2.5,-0.5 L 2.6,2.9 L -2.6,2.9 L -2.5,-0.5 Z" class="lp2-tok-circle" />
+      <text y="1.3" class="lp2-tok-number">${p.number ?? ""}</text>
+      <text y="-3.7" class="lp2-tok-rating">${p.rating}</text>
+      <rect x="-7.6" y="3.7" width="15.2" height="3.4" rx="1.6" class="lp2-tok-name-bg" />
+      <text y="6.1" class="lp2-tok-name">${escapeHtml(lastName)}</text>
     </g>
   `;
 }
