@@ -58,6 +58,7 @@ export function normalizePlayerName(name) {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/\uFFFD/g, "")
     .toLowerCase()
+    .replace(/[-']/g, " ") // "Dion-Johan" 같은 복합 이름이 토큰 2개로 분리되게(제거만 하면 붙어버림)
     .replace(/[^a-z\s]/g, " ");
   const tokens = s.split(/\s+/).filter(Boolean).sort();
   return tokens.join(" ");
