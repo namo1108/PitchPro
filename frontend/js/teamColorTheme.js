@@ -74,10 +74,13 @@ export async function applyTeamColorTheme(cardEl, crestUrl) {
       const pixels = await loadImagePixels(crestUrl);
       const dominant = dominantColorFromImageData(pixels);
       if (!dominant) return;
-      colors = { light: mixWithWhite(dominant, 0.18), dark: scaleColor(dominant, 0.5) };
+      colors = { light: mixWithWhite(dominant, 0.12), dark: scaleColor(dominant, 0.45) };
       cache.set(crestUrl, colors);
     }
-    cardEl.style.background = `linear-gradient(135deg, ${rgbString(colors.light)} 0%, ${rgbString(colors.dark)} 100%)`;
+    // 팀 색이 밝은 팀(흰색/노란색 위주 유니폼 등)은 흰 글씨가 잘 안 보인다는 제보(2026-12-19,
+    // "모바일에서는 잘 안보여") - 추출색이 아무리 밝아도 항상 검정 반투명 막을 한 겹 깔아서 글씨
+    // 대비를 보장한다(레이어 중 먼저 적은 쪽이 위에 깔림).
+    cardEl.style.background = `linear-gradient(135deg, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.45)), linear-gradient(135deg, ${rgbString(colors.light)} 0%, ${rgbString(colors.dark)} 100%)`;
     cardEl.classList.add("myteam-card-themed");
   } catch {
     // 색 추출 실패 시 조용히 기본 배경 유지

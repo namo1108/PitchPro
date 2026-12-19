@@ -221,9 +221,14 @@
         <!-- 축구교실은 순수 정적 콘텐츠라 로그인 여부와 무관하게 항상 진입 가능해야 한다 -->
         <button id="soccer-school-btn" class="soccer-school-btn">⚽ 축알못의 축구교실 <span class="soccer-school-btn-sub">축구 기초부터 쉽게 배우기</span></button>
 
-        <div id="myteam-list" class="myteam-list">
-          <div class="empty-state">팀 상세 화면에서 ★를 눌러 즐겨찾기하세요.</div>
+        <!-- 나의 팀(최대 2개) 추가 검색 - 꽉 차면 myTeam.js가 숨긴다. 팀 상세 화면까지 가지 않고도
+             이 탭에서 바로 검색해서 추가/교체할 수 있게 한다(2026-12-19 사용자 요청). -->
+        <div id="myteam-add-wrap" class="team-search-wrap myteam-add-wrap" style="display: none;">
+          <input type="text" id="myteam-add-search" class="league-search-input" placeholder="🔍 응원할 팀 검색해서 추가하기" autocomplete="off" />
+          <div id="myteam-add-results" class="team-search-results"></div>
         </div>
+
+        <div id="myteam-list" class="myteam-list"></div>
       </section>
 
       <!-- 명예의 전당 -->

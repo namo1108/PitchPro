@@ -1,7 +1,7 @@
 import { fetchJSON } from "../api.js";
 import { onTabChange } from "../router.js";
 import { crestImg, formatMatchDateTime, formBadgesHtml, teamHintFromElement, LIVE_STATUSES, liveMinuteLabel } from "../format.js";
-import { listFavorites, toggleFavorite } from "../favorites.js";
+import { listFavorites, toggleFavorite, MAX_FAVORITES } from "../favorites.js";
 import { applyTeamColorTheme } from "../teamColorTheme.js";
 import { goToTeam } from "./teamDetail.js";
 import { openSoccerSchool } from "./soccerSchool.js";
@@ -10,6 +10,9 @@ import { trackEvent } from "../analytics.js";
 
 const el = {
   list: document.getElementById("myteam-list"),
+  addWrap: document.getElementById("myteam-add-wrap"),
+  addSearchInput: document.getElementById("myteam-add-search"),
+  addResultsBox: document.getElementById("myteam-add-results"),
   guestWrap: document.getElementById("auth-guest-wrap"),
   formWrap: document.getElementById("auth-form-wrap"),
   profileWrap: document.getElementById("profile-wrap"),
@@ -114,6 +117,72 @@ function renderTeamResults(teams) {
         pickedTeam = null;
         el.teamPickedChip.style.display = "none";
       });
+    });
+  });
+}
+
+// ---------- 나의 팀 추가 검색(로그인 여부와 무관, "나의 팀" 탭 안에서 바로 추가) ----------
+// 예전엔 팀 상세 화면의 ★를 눌러야만 즐겨찾기가 가능했는데(2026-12-19 제보 - "나의팀 선택하는 것도
+// 사라졌어 검색하는거랑"), 이 탭 안에서 바로 검색해서 추가할 수 있는 게 없다 보니 팀을 처음
+// 고르거나 바꾸려면 팀 상세 화면까지 따로 찾아가야 해서 불편했다. 회원가입 폼의 "최애팀 검색"과
+// 같은 패턴(디바운스 검색 + 결과 목록)을 재사용하되, 고르는 즉시 toggleFavorite로 바로 추가한다
+// (선택 상태를 들고 있다가 나중에 제출하는 게 아니라 - 이 탭은 그 자리에서 바로 반영돼야 자연스럽다).
+let myTeamAddSearchTimer = null;
+let myTeamAddSearchRequestId = 0;
+
+el.addSearchInput?.addEventListener("input", () => {
+  const q = el.addSearchInput.value.trim();
+  clearTimeout(myTeamAddSearchTimer);
+  if (q.length < 1) {
+    myTeamAddSearchRequestId++;
+    el.addResultsBox.innerHTML = "";
+    return;
+  }
+  const requestId = ++myTeamAddSearchRequestId;
+  myTeamAddSearchTimer = setTimeout(async () => {
+    try {
+      const data = await fetchJSON(`/teams/search?q=${encodeURIComponent(q)}`);
+      if (requestId !== myTeamAddSearchRequestId) return;
+      const already = new Set(listFavorites().map((t) => t.id));
+      const results = (data.teams || []).filter((t) => t.competitionName !== "국가대표" && !already.has(t.id));
+      renderMyTeamAddResults(results);
+    } catch {
+      if (requestId === myTeamAddSearchRequestId) el.addResultsBox.innerHTML = "";
+    }
+  }, 300);
+});
+
+function renderMyTeamAddResults(teams) {
+  if (!teams.length) {
+    el.addResultsBox.innerHTML = '<div class="team-search-empty">검색 결과가 없습니다.</div>';
+    return;
+  }
+  el.addResultsBox.innerHTML = teams
+    .map(
+      (t) => `
+    <div class="team-search-row" data-team-id="${t.id}" data-name="${t.name}" data-crest="${t.crest || ""}">
+      ${crestImg(t, "team-search-crest")}
+      <span class="team-search-name">${t.name}</span>
+      <span class="team-search-comp">${t.competitionName}</span>
+    </div>
+  `
+    )
+    .join("");
+
+  el.addResultsBox.querySelectorAll("[data-team-id]").forEach((row) => {
+    row.addEventListener("click", () => {
+      const result = toggleFavorite({ id: row.dataset.teamId, name: row.dataset.name, crest: row.dataset.crest || null });
+      if (result.blocked === "limit") {
+        alert(`나의 팀은 최대 ${MAX_FAVORITES}개까지만 등록할 수 있어요.`);
+        return;
+      }
+      if (result.blocked === "national") {
+        alert("국가대표팀은 나의 팀으로 등록할 수 없어요.");
+        return;
+      }
+      el.addSearchInput.value = "";
+      el.addResultsBox.innerHTML = "";
+      loadMyTeam();
     });
   });
 }
@@ -724,29 +793,35 @@ export async function loadMyTeam() {
   renderProfile();
 
   const favorites = listFavorites();
+  // 꽉 찼으면(2개) 추가 검색창을 숨긴다 - 더 추가하려면 먼저 하나를 빼야 한다는 게 자연스럽게
+  // 드러난다. 팀이 바뀔 때마다(추가/삭제) 다시 계산해야 하므로 매번 여기서 갱신한다.
+  if (el.addWrap) el.addWrap.style.display = favorites.length < MAX_FAVORITES ? "block" : "none";
+
   if (!favorites.length) {
-    el.list.innerHTML = '<div class="empty-state">팀 상세 화면에서 ★를 눌러 즐겨찾기하세요.</div>';
+    el.list.innerHTML = '<div class="empty-state">위에서 검색해서 응원할 팀을 추가해보세요.</div>';
     return;
   }
 
   if (!myTeamLoadedOnce) el.list.innerHTML = '<div class="loading">불러오는 중...</div>';
   const cards = await Promise.all(
-    favorites.map(async (fav, index) => {
+    favorites.map(async (fav) => {
       try {
         const data = await fetchJSON(`/teams/${fav.id}`);
-        return renderCard(fav, data, index === 0);
+        return renderCard(fav, data);
       } catch {
-        return renderCard(fav, null, index === 0);
+        return renderCard(fav, null);
       }
     })
   );
   el.list.innerHTML = cards.join("");
   myTeamLoadedOnce = true;
 
-  // 마이팀 1번 카드만 엠블럼 색상 기반 배경으로 꾸며준다(2026-12-19 사용자 요청 - FM처럼). 이미지
-  // 로드+캔버스 분석이 비동기라 리스트 렌더 이후 따로 입힌다.
-  const primaryCard = el.list.querySelector(".myteam-card-primary");
-  if (primaryCard) applyTeamColorTheme(primaryCard, primaryCard.dataset.themeCrest);
+  // 마이팀 카드(최대 2장 전부) 엠블럼 색상 기반 배경을 입혀준다(2026-12-19 사용자 요청 - FM처럼,
+  // 처음엔 1번 카드만 했다가 "2번째 팀도 해줘"라는 요청으로 둘 다 적용). 이미지 로드+캔버스 분석이
+  // 비동기라 리스트 렌더 이후 따로 입힌다.
+  el.list.querySelectorAll(".myteam-card-themeable").forEach((card) => {
+    applyTeamColorTheme(card, card.dataset.themeCrest);
+  });
 
   el.list.querySelectorAll("[data-team-id]").forEach((elm) => {
     elm.addEventListener("click", (e) => {
@@ -769,7 +844,7 @@ export async function loadMyTeam() {
   }
 }
 
-function renderCard(fav, data, isPrimary) {
+function renderCard(fav, data) {
   // 경기가 시작되면 API-Football의 next=(예정)에서 last=(완료) 쪽으로 넘어가면서 recentMatches에
   // 잠깐 LIVE 상태로 끼어 있다가 FINISHED가 된다 - upcomingMatches만 보던 예전 코드는 이 틈에서
   // "다음 경기"가 사라지고(=집관인증 버튼도 같이 사라짐) 경기 시작 후엔 인증을 못 하는 문제가 있었다
@@ -792,13 +867,14 @@ function renderCard(fav, data, isPrimary) {
       ? `<div class="checkin-slot" data-checkin-match-id="${checkinMatch.id}" data-checkin-team-id="${fav.id}"><div class="loading">·</div></div>`
       : "";
 
-  // 마이팀 1번(가장 먼저 즐겨찾기한 팀)만 엠블럼 색상 배경 + 큰 워터마크 엠블럼으로 꾸며준다
-  // (2026-12-19 사용자 요청 - FM 구단 화면처럼). 실제 배경색은 applyTeamColorTheme()이 엠블럼
-  // 이미지를 분석해서 비동기로 입혀준다 - 여기선 꾸밀 자리(클래스/워터마크/크레스트 URL)만 마련한다.
-  const bgCrestHtml = isPrimary && fav.crest ? `<img class="myteam-bg-crest" src="${fav.crest}" alt="" aria-hidden="true" />` : "";
+  // 마이팀 카드(최대 2장 전부) 엠블럼 색상 배경 + 큰 워터마크 엠블럼으로 꾸며준다(2026-12-19 사용자
+  // 요청 - FM 구단 화면처럼, 처음엔 1번 카드만 했다가 2번째 카드도 해달라는 요청으로 전부 적용).
+  // 실제 배경색은 applyTeamColorTheme()이 엠블럼 이미지를 분석해서 비동기로 입혀준다 - 여기선
+  // 꾸밀 자리(클래스/워터마크/크레스트 URL)만 마련한다.
+  const bgCrestHtml = fav.crest ? `<img class="myteam-bg-crest" src="${fav.crest}" alt="" aria-hidden="true" />` : "";
 
   return `
-    <div class="myteam-card${isPrimary ? " myteam-card-primary" : ""}" data-team-id="${fav.id}" ${isPrimary ? `data-theme-crest="${fav.crest || ""}"` : ""}>
+    <div class="myteam-card myteam-card-themeable" data-team-id="${fav.id}" data-theme-crest="${fav.crest || ""}">
       <button class="myteam-remove" data-remove="${fav.id}" title="즐겨찾기 해제">✕</button>
       ${bgCrestHtml}
       ${crestImg(fav, "myteam-crest")}

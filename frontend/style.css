@@ -4501,34 +4501,34 @@ table.standings-table {
   color: var(--live-red);
 }
 
-/* 마이팀 1번 카드 - 엠블럼 색상 배경 + 큰 워터마크 엠블럼(2026-12-19 사용자 요청, FM 구단 화면 참고).
-   배경색 자체는 teamColorTheme.js가 엠블럼을 분석해서 입혀준다(.myteam-card-themed가 붙으면 적용된
-   상태) - 그 전까지/실패 시엔 아래 기본 그라데이션으로 보인다. */
-.myteam-card-primary {
+/* 마이팀 카드(최대 2장 전부) - 엠블럼 색상 배경 + 큰 워터마크 엠블럼(2026-12-19 사용자 요청, FM 구단
+   화면 참고). 배경색 자체는 teamColorTheme.js가 엠블럼을 분석해서 입혀준다(.myteam-card-themed가
+   붙으면 적용된 상태) - 그 전까지/실패 시엔 아래 기본 그라데이션으로 보인다. */
+.myteam-card-themeable {
   overflow: hidden;
   background: linear-gradient(135deg, var(--bg-card), var(--bg-elevated));
   border-color: transparent;
   padding: 18px 16px;
 }
 
-.myteam-card-primary.myteam-card-themed {
+.myteam-card-themeable.myteam-card-themed {
   color: #fff;
 }
 
-.myteam-card-primary.myteam-card-themed .myteam-name {
+.myteam-card-themeable.myteam-card-themed .myteam-name {
   color: #fff;
 }
 
-.myteam-card-primary.myteam-card-themed .myteam-next {
+.myteam-card-themeable.myteam-card-themed .myteam-next {
   color: rgba(255, 255, 255, 0.85);
 }
 
-.myteam-card-primary.myteam-card-themed .myteam-next.myteam-live {
+.myteam-card-themeable.myteam-card-themed .myteam-next.myteam-live {
   color: #fff;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
-.myteam-card-primary .myteam-crest {
+.myteam-card-themeable .myteam-crest {
   position: relative;
   z-index: 1;
   width: 52px;
@@ -4537,17 +4537,18 @@ table.standings-table {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 
-.myteam-card-primary .myteam-info {
+.myteam-card-themeable .myteam-info {
   position: relative;
   z-index: 1;
+  padding-right: 54px;
 }
 
-.myteam-card-primary .myteam-remove {
+.myteam-card-themeable .myteam-remove {
   position: absolute;
   z-index: 2;
 }
 
-.myteam-card-primary.myteam-card-themed .myteam-remove {
+.myteam-card-themeable.myteam-card-themed .myteam-remove {
   color: rgba(255, 255, 255, 0.75);
 }
 
@@ -4557,11 +4558,26 @@ table.standings-table {
   right: -18px;
   width: 140px;
   height: 140px;
+  max-width: 45%;
+  max-height: 90%;
   object-fit: contain;
   transform: translateY(-50%) rotate(-8deg);
   opacity: 0.18;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.3));
   pointer-events: none;
+}
+
+@media (max-width: 480px) {
+  .myteam-bg-crest {
+    width: 100px;
+    height: 100px;
+    right: -14px;
+    opacity: 0.14;
+  }
+
+  .myteam-card-themeable .myteam-info {
+    padding-right: 40px;
+  }
 }
 
 /* ---------- 로그인/회원가입(선택 기능) ---------- */
