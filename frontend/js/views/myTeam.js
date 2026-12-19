@@ -2,6 +2,7 @@ import { fetchJSON } from "../api.js";
 import { onTabChange } from "../router.js";
 import { crestImg, formatMatchDateTime, formBadgesHtml, teamHintFromElement, LIVE_STATUSES, liveMinuteLabel } from "../format.js";
 import { listFavorites, toggleFavorite } from "../favorites.js";
+import { applyTeamColorTheme } from "../teamColorTheme.js";
 import { goToTeam } from "./teamDetail.js";
 import { openSoccerSchool } from "./soccerSchool.js";
 import { getCurrentUser, isLoggedIn, signup, login, logout, deleteAccount, refreshMe, onAuthChange, authFetch } from "../auth.js";
@@ -730,17 +731,22 @@ export async function loadMyTeam() {
 
   if (!myTeamLoadedOnce) el.list.innerHTML = '<div class="loading">불러오는 중...</div>';
   const cards = await Promise.all(
-    favorites.map(async (fav) => {
+    favorites.map(async (fav, index) => {
       try {
         const data = await fetchJSON(`/teams/${fav.id}`);
-        return renderCard(fav, data);
+        return renderCard(fav, data, index === 0);
       } catch {
-        return renderCard(fav, null);
+        return renderCard(fav, null, index === 0);
       }
     })
   );
   el.list.innerHTML = cards.join("");
   myTeamLoadedOnce = true;
+
+  // 마이팀 1번 카드만 엠블럼 색상 기반 배경으로 꾸며준다(2026-12-19 사용자 요청 - FM처럼). 이미지
+  // 로드+캔버스 분석이 비동기라 리스트 렌더 이후 따로 입힌다.
+  const primaryCard = el.list.querySelector(".myteam-card-primary");
+  if (primaryCard) applyTeamColorTheme(primaryCard, primaryCard.dataset.themeCrest);
 
   el.list.querySelectorAll("[data-team-id]").forEach((elm) => {
     elm.addEventListener("click", (e) => {
@@ -763,7 +769,7 @@ export async function loadMyTeam() {
   }
 }
 
-function renderCard(fav, data) {
+function renderCard(fav, data, isPrimary) {
   // 경기가 시작되면 API-Football의 next=(예정)에서 last=(완료) 쪽으로 넘어가면서 recentMatches에
   // 잠깐 LIVE 상태로 끼어 있다가 FINISHED가 된다 - upcomingMatches만 보던 예전 코드는 이 틈에서
   // "다음 경기"가 사라지고(=집관인증 버튼도 같이 사라짐) 경기 시작 후엔 인증을 못 하는 문제가 있었다
@@ -786,9 +792,15 @@ function renderCard(fav, data) {
       ? `<div class="checkin-slot" data-checkin-match-id="${checkinMatch.id}" data-checkin-team-id="${fav.id}"><div class="loading">·</div></div>`
       : "";
 
+  // 마이팀 1번(가장 먼저 즐겨찾기한 팀)만 엠블럼 색상 배경 + 큰 워터마크 엠블럼으로 꾸며준다
+  // (2026-12-19 사용자 요청 - FM 구단 화면처럼). 실제 배경색은 applyTeamColorTheme()이 엠블럼
+  // 이미지를 분석해서 비동기로 입혀준다 - 여기선 꾸밀 자리(클래스/워터마크/크레스트 URL)만 마련한다.
+  const bgCrestHtml = isPrimary && fav.crest ? `<img class="myteam-bg-crest" src="${fav.crest}" alt="" aria-hidden="true" />` : "";
+
   return `
-    <div class="myteam-card" data-team-id="${fav.id}">
+    <div class="myteam-card${isPrimary ? " myteam-card-primary" : ""}" data-team-id="${fav.id}" ${isPrimary ? `data-theme-crest="${fav.crest || ""}"` : ""}>
       <button class="myteam-remove" data-remove="${fav.id}" title="즐겨찾기 해제">✕</button>
+      ${bgCrestHtml}
       ${crestImg(fav, "myteam-crest")}
       <div class="myteam-info">
         <div class="myteam-name">${fav.name}</div>
