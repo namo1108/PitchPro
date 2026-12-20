@@ -31,6 +31,7 @@ import { isLoggedIn, authFetch, getToken } from "../auth.js";
 import { trackEvent } from "../analytics.js";
 import { openNotifyMatchesPicker } from "../notifyTeamsPicker.js";
 import { FORMATIONS, assignFormation, recompute, DEFAULT_SLIDERS } from "../lineupPredictionSim.js";
+import { extractCrestColor } from "../teamColorTheme.js";
 
 const state = {
   dayOffset: 0,
@@ -1403,8 +1404,8 @@ function statRow(label, home, away, statsHome, statsAway, key, colors) {
       <div class="stat-value away">${a ?? "-"}</div>
     </div>
     <div class="stat-bar">
-      <div class="stat-bar-fill home" style="width:${hPct}%;background:${colors.home}"></div>
-      <div class="stat-bar-fill away" style="width:${aPct}%;background:${colors.away}"></div>
+      <div class="stat-bar-fill home" data-team="home" style="width:${hPct}%;background:${colors.home}"></div>
+      <div class="stat-bar-fill away" data-team="away" style="width:${aPct}%;background:${colors.away}"></div>
     </div>
   `;
 }
@@ -1559,6 +1560,41 @@ function dominanceTeamColors(m) {
   };
 }
 
+// API-Football이 유니폼 색을 안 줄 때(라인업 미제공 대회, 특정 리그 등) 통계 막대/매치 도미넌스가
+// 앱 기본 accent(초록)/accent-2(시안)로 그려지던 걸, 엠블럼에서 뽑은 실제 팀 색으로 사후 보정한다
+// (2026-12-20 사용자 요청 - "앞으로는 초록파랑인데 그 팀 색상을 적용해줘"). 렌더 시점엔 색 추출이
+// 비동기라 기다릴 수 없으니, 일단 fallback 색으로 그려둔 뒤(dominanceTeamColors) DOM에 붙고 나서
+// [data-team="home"/"away"]로 표시해둔 요소들을 찾아 배경/글자색/SVG fill·stroke를 바꿔 끼운다.
+async function patchFallbackTeamColors(root, m) {
+  const homeLineup = m.lineups?.find((l) => l.teamId === m.homeTeam.id);
+  const awayLineup = m.lineups?.find((l) => l.teamId === m.awayTeam.id);
+  const needHome = !homeLineup?.colors?.player;
+  const needAway = !awayLineup?.colors?.player;
+  if (!needHome && !needAway) return;
+
+  const theme = getTheme();
+  const [homeRaw, awayRaw] = await Promise.all([
+    needHome ? extractCrestColor(m.homeTeam.crest) : null,
+    needAway ? extractCrestColor(m.awayTeam.crest) : null,
+  ]);
+  const colors = {
+    home: needHome ? chartSafeColor(homeRaw, theme) : null,
+    away: needAway ? chartSafeColor(awayRaw, theme) : null,
+  };
+  if (!colors.home && !colors.away) return;
+
+  ["home", "away"].forEach((side) => {
+    const color = colors[side];
+    if (!color) return;
+    root.querySelectorAll(`[data-team="${side}"]`).forEach((elx) => {
+      if (elx.hasAttribute("fill") && elx.getAttribute("fill") !== "none") elx.setAttribute("fill", color);
+      if (elx.hasAttribute("stroke")) elx.setAttribute("stroke", color);
+      if (elx.style.background) elx.style.background = color;
+      if (elx.style.color) elx.style.color = color;
+    });
+  });
+}
+
 const DOMINANCE_CHART_W = 620;
 const DOMINANCE_BASELINE_Y = 110;
 const DOMINANCE_AMPLITUDE = 1.6;
@@ -1630,8 +1666,8 @@ function renderDominanceChart(m, baseDominance, colors) {
     <div class="dominance-timeline">
       <div class="dominance-timeline-title">시간대별 흐름</div>
       <div class="legend">
-        <span class="legend-item">${crestImg(m.homeTeam, "dominance-legend-crest")}<span class="legend-line" style="background:${colors.home}"></span>${homeName}</span>
-        <span class="legend-item">${crestImg(m.awayTeam, "dominance-legend-crest")}<span class="legend-line" style="background:${colors.away}"></span>${awayName}</span>
+        <span class="legend-item">${crestImg(m.homeTeam, "dominance-legend-crest")}<span class="legend-line" data-team="home" style="background:${colors.home}"></span>${homeName}</span>
+        <span class="legend-item">${crestImg(m.awayTeam, "dominance-legend-crest")}<span class="legend-line" data-team="away" style="background:${colors.away}"></span>${awayName}</span>
       </div>
       <div class="dominance-chart-wrap" data-dominance-chart>
         <script type="application/json" data-dominance-data>${dataPayload}<\/script>
@@ -1642,10 +1678,10 @@ function renderDominanceChart(m, baseDominance, colors) {
           </defs>
           ${gridlines}
           <line class="dominance-baseline" x1="0" y1="${DOMINANCE_BASELINE_Y}" x2="${DOMINANCE_CHART_W}" y2="${DOMINANCE_BASELINE_Y}" />
-          <path d="${areaPath}" fill="${colors.home}" opacity="0.14" clip-path="url(#dominanceClipAbove-${m.id})" />
-          <path d="${areaPath}" fill="${colors.away}" opacity="0.14" clip-path="url(#dominanceClipBelow-${m.id})" />
-          <path d="${linePath}" fill="none" stroke="${colors.home}" stroke-width="2" stroke-linejoin="round" clip-path="url(#dominanceClipAbove-${m.id})" />
-          <path d="${linePath}" fill="none" stroke="${colors.away}" stroke-width="2" stroke-linejoin="round" clip-path="url(#dominanceClipBelow-${m.id})" />
+          <path d="${areaPath}" data-team="home" fill="${colors.home}" opacity="0.14" clip-path="url(#dominanceClipAbove-${m.id})" />
+          <path d="${areaPath}" data-team="away" fill="${colors.away}" opacity="0.14" clip-path="url(#dominanceClipBelow-${m.id})" />
+          <path d="${linePath}" data-team="home" fill="none" stroke="${colors.home}" stroke-width="2" stroke-linejoin="round" clip-path="url(#dominanceClipAbove-${m.id})" />
+          <path d="${linePath}" data-team="away" fill="none" stroke="${colors.away}" stroke-width="2" stroke-linejoin="round" clip-path="url(#dominanceClipBelow-${m.id})" />
           ${eventIconsHtml}
           ${axisLabels}
           <line class="dominance-crosshair" x1="0" y1="10" x2="0" y2="200" data-dominance-crosshair />
@@ -1731,12 +1767,12 @@ function renderDominance(m, statsHome, statsAway) {
     <div class="dominance-section">
       <div class="dominance-title">매치 도미넌스</div>
       <div class="dominance-bar">
-        <div class="dominance-fill" style="width:${dominance.home}%;background:${colors.home}"></div>
-        <div class="dominance-fill" style="width:${dominance.away}%;background:${colors.away}"></div>
+        <div class="dominance-fill" data-team="home" style="width:${dominance.home}%;background:${colors.home}"></div>
+        <div class="dominance-fill" data-team="away" style="width:${dominance.away}%;background:${colors.away}"></div>
       </div>
       <div class="dominance-labels">
-        <span class="dominance-label" style="color:${colors.home}">${homeName} ${dominance.home}%</span>
-        <span class="dominance-label" style="color:${colors.away}">${dominance.away}% ${awayName}</span>
+        <span class="dominance-label" data-team="home" style="color:${colors.home}">${homeName} ${dominance.home}%</span>
+        <span class="dominance-label" data-team="away" style="color:${colors.away}">${dominance.away}% ${awayName}</span>
       </div>
       ${renderDominanceChart(m, dominance, colors)}
     </div>
@@ -2880,6 +2916,7 @@ function renderMatchDetail(m) {
   });
 
   el.detailContent.querySelectorAll("[data-dominance-chart]").forEach((wrap) => wireDominanceChart(wrap));
+  patchFallbackTeamColors(el.detailContent, m);
 
   initLineupPredictionSim(el.detailContent, m);
 

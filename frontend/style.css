@@ -6,9 +6,11 @@
   --border: rgba(255, 255, 255, 0.07);
   --border-strong: rgba(255, 255, 255, 0.14);
   --accent: #24e583;
-  --accent-soft: rgba(36, 229, 131, 0.14);
+  --accent-rgb: 36, 229, 131;
+  --accent-soft: rgba(var(--accent-rgb), 0.14);
   --accent-dark: #12a35c;
   --accent-2: #00d4ff;
+  --accent-2-rgb: 0, 212, 255;
   --live-red: #ff4757;
   --gold: #ffd166;
   --text-primary: #f3f7f4;
@@ -21,7 +23,7 @@
   --gradient-brand: linear-gradient(135deg, #24e583 0%, #00d4ff 100%);
   --gradient-live: linear-gradient(120deg, #24e583 0%, #12d9c4 45%, #00aaff 100%);
   --gradient-gold: linear-gradient(135deg, #ffd166 0%, #ff9f4d 100%);
-  --glow-live: 0 0 0 1px rgba(36, 229, 131, 0.55), 0 0 28px rgba(0, 212, 255, 0.25), 0 10px 30px rgba(0, 0, 0, 0.45);
+  --glow-live: 0 0 0 1px rgba(var(--accent-rgb), 0.55), 0 0 28px rgba(var(--accent-2-rgb), 0.25), 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
 /* 라이트 모드 - 밤 경기장 사진(body 배경)은 라이트 UI와 어울리지 않아 그대로 옅게 만드는 대신
@@ -60,8 +62,8 @@ body {
   font-family: "Segoe UI", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   background:
     repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 60px, transparent 60px, transparent 120px) center top / 100% 100% fixed,
-    radial-gradient(circle at 10% -8%, rgba(36, 229, 131, 0.18), transparent 42%) center top / 100% 100% no-repeat fixed,
-    radial-gradient(circle at 92% -4%, rgba(0, 212, 255, 0.14), transparent 40%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 10% -8%, rgba(var(--accent-rgb), 0.18), transparent 42%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 92% -4%, rgba(var(--accent-2-rgb), 0.14), transparent 40%) center top / 100% 100% no-repeat fixed,
     linear-gradient(180deg, rgba(10, 20, 16, 0.4) 0%, rgba(10, 20, 16, 0.78) 55%, var(--bg-primary) 85%) center top / 100% 100% no-repeat fixed,
     url("/img/stadium.png") center top / cover no-repeat fixed;
   background-color: var(--bg-primary);
@@ -72,8 +74,8 @@ body {
 
 :root[data-theme="light"] body {
   background:
-    radial-gradient(circle at 10% -8%, rgba(36, 229, 131, 0.16), transparent 45%) center top / 100% 100% no-repeat fixed,
-    radial-gradient(circle at 92% -4%, rgba(0, 212, 255, 0.1), transparent 42%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 10% -8%, rgba(var(--accent-rgb), 0.16), transparent 45%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 92% -4%, rgba(var(--accent-2-rgb), 0.1), transparent 42%) center top / 100% 100% no-repeat fixed,
     var(--bg-primary);
 }
 
@@ -96,8 +98,8 @@ body {
 }
 :root[data-theme="light"] .auth-gate {
   background:
-    radial-gradient(circle at 10% -8%, rgba(36, 229, 131, 0.14), transparent 42%) center top / 100% 100% no-repeat fixed,
-    radial-gradient(circle at 92% -4%, rgba(0, 212, 255, 0.1), transparent 40%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 10% -8%, rgba(var(--accent-rgb), 0.14), transparent 42%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 92% -4%, rgba(var(--accent-2-rgb), 0.1), transparent 40%) center top / 100% 100% no-repeat fixed,
     var(--bg-primary);
 }
 @media (min-width: 760px) {
@@ -142,8 +144,8 @@ body {
   padding: 24px;
   overflow-y: auto;
   background:
-    radial-gradient(circle at 10% -8%, rgba(36, 229, 131, 0.16), transparent 42%) center top / 100% 100% no-repeat fixed,
-    radial-gradient(circle at 92% -4%, rgba(0, 212, 255, 0.12), transparent 40%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 10% -8%, rgba(var(--accent-rgb), 0.16), transparent 42%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 92% -4%, rgba(var(--accent-2-rgb), 0.12), transparent 40%) center top / 100% 100% no-repeat fixed,
     linear-gradient(180deg, rgba(10, 20, 16, 0.55) 0%, rgba(10, 20, 16, 0.85) 55%, var(--bg-primary) 90%) center top / 100% 100% no-repeat fixed,
     url("/img/stadium.png") center top / cover no-repeat fixed,
     var(--bg-primary);
@@ -439,7 +441,7 @@ body {
       transparent 80px
     ),
     linear-gradient(180deg, rgba(13, 28, 21, 0.9) 0%, rgba(10, 20, 16, 0.88) 100%);
-  box-shadow: 0 1px 0 rgba(36, 229, 131, 0.28), 0 10px 26px -10px rgba(36, 229, 131, 0.2);
+  box-shadow: 0 1px 0 rgba(var(--accent-rgb), 0.28), 0 10px 26px -10px rgba(var(--accent-rgb), 0.2);
 }
 
 /* 스타디움 플로드라이트를 연상시키는 은은한 사선 광택이 천천히 훑고 지나간다 */
@@ -485,8 +487,8 @@ body {
 }
 
 @keyframes brandGlow {
-  0%, 100% { box-shadow: 0 4px 14px rgba(36, 229, 131, 0.35), 0 0 18px rgba(36, 229, 131, 0.22); }
-  50% { box-shadow: 0 4px 16px rgba(36, 229, 131, 0.45), 0 0 26px rgba(0, 212, 255, 0.32); }
+  0%, 100% { box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.35), 0 0 18px rgba(var(--accent-rgb), 0.22); }
+  50% { box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.45), 0 0 26px rgba(var(--accent-2-rgb), 0.32); }
 }
 
 .brand-accent {
@@ -838,7 +840,7 @@ html[data-toss-app] .content {
   border-color: var(--accent);
   color: var(--accent);
   transform: translateY(-1px);
-  box-shadow: 0 0 16px rgba(36, 229, 131, 0.25);
+  box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.25);
 }
 
 /* 시간순 보기 버튼이 켜져 있는 동안(#time-sort-btn.active) 눌러야 할 상태임을 색으로 표시한다. */
@@ -924,7 +926,7 @@ html[data-toss-app] .content {
 /* 즐겨찾기/리그 알림 설정으로 이미 켜진 벨 - 이 벨만 눌러서는 못 끄니(나의 팀/리그 설정에서 꺼야
    함) 살짝 다르게 보이게 한다(2026-11-27). */
 .watch-bell.team-watched {
-  filter: drop-shadow(0 0 3px rgba(36, 229, 131, 0.5));
+  filter: drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.5));
 }
 
 .watch-bell-unsupported {
@@ -949,9 +951,9 @@ html[data-toss-app] .content {
   overflow: hidden;
   /* 초록색으로 해달라는 요청(2026-11-29) - 앱 브랜드 그린(--accent)을 진한 배경에 섞어서, 글자는
      여전히 잘 읽히면서도 테두리/배경 둘 다 눈에 띄게 초록빛이 돌게 한다. */
-  background: linear-gradient(90deg, rgba(36, 229, 131, 0.22), rgba(10, 20, 16, 0.95) 55%, rgba(36, 229, 131, 0.16));
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.22), rgba(10, 20, 16, 0.95) 55%, rgba(var(--accent-rgb), 0.16));
   border-top: 1px solid var(--accent);
-  box-shadow: 0 -6px 16px rgba(36, 229, 131, 0.18);
+  box-shadow: 0 -6px 16px rgba(var(--accent-rgb), 0.18);
   padding: 9px 0;
 }
 
@@ -1030,8 +1032,8 @@ html[data-toss-app] .score-ticker {
   position: absolute;
   inset: -30% -10% auto -10%;
   height: 150%;
-  background: radial-gradient(circle at 18% 0%, rgba(36, 229, 131, 0.22), transparent 55%),
-    radial-gradient(circle at 88% 12%, rgba(0, 212, 255, 0.16), transparent 50%);
+  background: radial-gradient(circle at 18% 0%, rgba(var(--accent-rgb), 0.22), transparent 55%),
+    radial-gradient(circle at 88% 12%, rgba(var(--accent-2-rgb), 0.16), transparent 50%);
   pointer-events: none;
   z-index: 0;
 }
@@ -1069,7 +1071,7 @@ html[data-toss-app] .score-ticker {
 
 @keyframes heroLiveGlow {
   0%, 100% { box-shadow: var(--glow-live); }
-  50% { box-shadow: 0 0 0 1px rgba(0, 212, 255, 0.6), 0 0 34px rgba(36, 229, 131, 0.38), 0 10px 30px rgba(0, 0, 0, 0.45); }
+  50% { box-shadow: 0 0 0 1px rgba(var(--accent-2-rgb), 0.6), 0 0 34px rgba(var(--accent-rgb), 0.38), 0 10px 30px rgba(0, 0, 0, 0.45); }
 }
 
 .hero-match-top, .hero-match-teams {
@@ -1144,13 +1146,13 @@ html[data-toss-app] .score-ticker {
   border-radius: 50%;
   background: #eef2ef;
   padding: 9px;
-  box-shadow: 0 0 0 3px var(--bg-card), 0 0 0 5px rgba(36, 229, 131, 0.22), 0 6px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 3px var(--bg-card), 0 0 0 5px rgba(var(--accent-rgb), 0.22), 0 6px 16px rgba(0, 0, 0, 0.3);
   transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
 }
 
 .hero-match-team:hover .hero-match-crest {
   transform: scale(1.07);
-  box-shadow: 0 0 0 3px var(--bg-card), 0 0 0 5px rgba(36, 229, 131, 0.4), 0 6px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 3px var(--bg-card), 0 0 0 5px rgba(var(--accent-rgb), 0.4), 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
 .hero-match-center {
@@ -1172,7 +1174,7 @@ html[data-toss-app] .score-ticker {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 14px rgba(36, 229, 131, 0.35));
+  filter: drop-shadow(0 0 14px rgba(var(--accent-rgb), 0.35));
 }
 
 .hero-match-status {
@@ -1192,7 +1194,7 @@ html[data-toss-app] .score-ticker {
   color: #06241c;
   background: var(--gradient-live);
   font-weight: 800;
-  box-shadow: 0 4px 14px rgba(36, 229, 131, 0.35);
+  box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.35);
 }
 
 .hero-match-status.live .live-dot {
@@ -1227,7 +1229,7 @@ html[data-toss-app] .score-ticker {
   align-items: center;
   gap: 8px;
   padding: 12px 16px 12px 20px;
-  background: linear-gradient(90deg, rgba(36, 229, 131, 0.09), rgba(255, 255, 255, 0.02) 65%);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.09), rgba(255, 255, 255, 0.02) 65%);
   border-bottom: 1px solid var(--border);
   font-weight: 700;
   font-size: 13.5px;
@@ -1458,7 +1460,7 @@ html[data-toss-app] .score-ticker {
 }
 
 .match-row.is-live {
-  background: linear-gradient(90deg, rgba(36, 229, 131, 0.07), transparent 45%);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.07), transparent 45%);
 }
 
 .match-row.is-live::before {
@@ -1508,9 +1510,9 @@ html[data-toss-app] .score-ticker {
 }
 
 @keyframes liveDotRipple {
-  0% { box-shadow: 0 0 0 0 rgba(36, 229, 131, 0.5); }
-  70% { box-shadow: 0 0 0 5px rgba(36, 229, 131, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(36, 229, 131, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.5); }
+  70% { box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0); }
+  100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
 }
 
 .live-dot.result-win {
@@ -1598,7 +1600,7 @@ html[data-toss-app] .score-ticker {
   background: var(--gradient-live);
   color: #06241c;
   font-weight: 900;
-  box-shadow: 0 3px 12px rgba(36, 229, 131, 0.3);
+  box-shadow: 0 3px 12px rgba(var(--accent-rgb), 0.3);
 }
 
 .score-box.live-score .score-dash {
@@ -2254,7 +2256,7 @@ table.standings-table {
 /* 경기 상세 "순위" 탭에서 지금 보고 있는 두 팀(홈/원정)을 표에서 바로 찾을 수 있게 강조한다
    (2026-09-14 요청 - "초록색으로 눈에 잘 보이게"). live-row보다 진하게 줘서 겹쳐도 구분된다. */
 .standings-table tbody tr.match-team-row td {
-  background: rgba(36, 229, 131, 0.22);
+  background: rgba(var(--accent-rgb), 0.22);
   font-weight: 700;
 }
 
@@ -2445,7 +2447,7 @@ table.standings-table {
 }
 
 .sim-toggle-btn {
-  background: rgba(36, 229, 131, 0.12);
+  background: rgba(var(--accent-rgb), 0.12);
   border: 1px solid var(--accent);
   color: var(--accent);
   font-size: 12.5px;
@@ -2688,7 +2690,7 @@ table.standings-table {
   font-weight: 800;
   color: var(--accent);
   margin-top: -6px;
-  text-shadow: 0 0 6px rgba(36, 229, 131, 0.85), 0 0 14px rgba(36, 229, 131, 0.5);
+  text-shadow: 0 0 6px rgba(var(--accent-rgb), 0.85), 0 0 14px rgba(var(--accent-rgb), 0.5);
 }
 
 .scoreboard-rank-change {
@@ -3908,7 +3910,7 @@ table.standings-table {
 
 .standing-bar-zone.top {
   left: 0;
-  background: rgba(36, 229, 131, 0.3);
+  background: rgba(var(--accent-rgb), 0.3);
 }
 
 .standing-bar-zone.bottom {
@@ -4484,7 +4486,7 @@ table.standings-table {
 
 .streak-badge.win {
   color: var(--accent);
-  border: 1px solid rgba(36, 229, 131, 0.4);
+  border: 1px solid rgba(var(--accent-rgb), 0.4);
 }
 
 .streak-badge.loss {
@@ -6851,9 +6853,9 @@ html[data-toss-app] .career-advance-bar {
   border-radius: 18px;
   padding: 13px 18px;
   box-shadow:
-    0 0 0 1px rgba(36, 229, 131, 0.5),
-    0 0 18px rgba(36, 229, 131, 0.45),
-    0 0 42px rgba(36, 229, 131, 0.22),
+    0 0 0 1px rgba(var(--accent-rgb), 0.5),
+    0 0 18px rgba(var(--accent-rgb), 0.45),
+    0 0 42px rgba(var(--accent-rgb), 0.22),
     0 20px 44px rgba(0, 0, 0, 0.5);
   transform: translateY(-140%);
   opacity: 0;
@@ -6883,7 +6885,7 @@ html[data-toss-app] .career-advance-bar {
   align-items: center;
   justify-content: center;
   background: radial-gradient(circle at 35% 30%, #ffffff, #e4e9e6 70%);
-  box-shadow: 0 0 0 1px rgba(36, 229, 131, 0.4), 0 6px 16px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.4), 0 6px 16px rgba(0, 0, 0, 0.35);
 }
 
 .team-emblem-box img {
@@ -6927,7 +6929,7 @@ html[data-toss-app] .career-advance-bar {
   letter-spacing: -0.01em;
   text-transform: uppercase;
   color: var(--accent);
-  text-shadow: 0 0 16px rgba(36, 229, 131, 0.55);
+  text-shadow: 0 0 16px rgba(var(--accent-rgb), 0.55);
   animation: goalBadgePop 0.4s var(--ease);
 }
 
@@ -7229,7 +7231,7 @@ html[data-toss-app] .career-advance-bar {
   border: 1px solid var(--accent);
   border-radius: 14px;
   padding: 12px 12px 12px 14px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(36, 229, 131, 0.2);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(var(--accent-rgb), 0.2);
 }
 
 .onboarding-tip-emoji {

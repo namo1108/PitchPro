@@ -22,6 +22,8 @@ import { initOnboarding } from "./onboarding.js";
 import { initInstallBanner } from "./install.js";
 import { initUpdateNotes } from "./updateNotes.js";
 import { initBreakingNews } from "./breakingNews.js";
+import { listFavorites } from "./favorites.js";
+import { applyGlobalTeamTheme, clearGlobalTeamTheme } from "./teamColorTheme.js";
 
 // 경기/뉴스/리그/AI분석/즐겨찾기(골 알림 포함)는 로그인 없이도 그대로 쓸 수 있어야 한다(나의 팀 탭
 // 안내문 참고) - 로그인은 집관인증/친구/명예의전당 같은 선택 기능에만 필요하므로 앱 시작을 막지 않는다.
@@ -80,3 +82,14 @@ initOnboarding();
 initInstallBanner();
 initUpdateNotes();
 initBreakingNews();
+
+// 메인 테마(--accent 계열)를 "나의 팀" 1번 엠블럼 색으로 - 즐겨찾기가 없으면 기본 그린 테마
+// 유지, 생기거나 바뀌면(favorites-changed) 즉시 다시 적용한다(2026-12-20 사용자 요청 - "메인
+// 배경이 초록인 게 팀 컬러에 맞게").
+function syncGlobalTeamTheme() {
+  const fav = listFavorites()[0];
+  if (fav?.crest) applyGlobalTeamTheme(fav.crest);
+  else clearGlobalTeamTheme();
+}
+syncGlobalTeamTheme();
+window.addEventListener("favorites-changed", syncGlobalTeamTheme);
