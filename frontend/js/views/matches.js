@@ -1387,7 +1387,7 @@ export async function loadMatchDetail(matchId, knownMatch, targetTab) {
   }
 }
 
-function statRow(label, home, away, statsHome, statsAway, key) {
+function statRow(label, home, away, statsHome, statsAway, key, colors) {
   const h = statsHome[key];
   const a = statsAway[key];
   if (h === undefined && a === undefined) return "";
@@ -1395,13 +1395,17 @@ function statRow(label, home, away, statsHome, statsAway, key) {
   const aNum = parseFloat(a) || 0;
   const total = hNum + aNum || 1;
   const hPct = Math.round((hNum / total) * 100);
+  const aPct = 100 - hPct;
   return `
     <div class="stat-row">
       <div class="stat-value home">${h ?? "-"}</div>
       <div class="stat-label">${label}</div>
       <div class="stat-value away">${a ?? "-"}</div>
     </div>
-    <div class="stat-bar"><div class="stat-bar-fill" style="width:${hPct}%"></div></div>
+    <div class="stat-bar">
+      <div class="stat-bar-fill home" style="width:${hPct}%;background:${colors.home}"></div>
+      <div class="stat-bar-fill away" style="width:${aPct}%;background:${colors.away}"></div>
+    </div>
   `;
 }
 
@@ -1778,6 +1782,7 @@ function renderStatistics(m) {
   if (!m.statistics || m.statistics.length < 2) return "";
   const statsHome = m.statistics.find((s) => s.teamId === m.homeTeam.id)?.stats || {};
   const statsAway = m.statistics.find((s) => s.teamId === m.awayTeam.id)?.stats || {};
+  const colors = dominanceTeamColors(m);
 
   const rows = [
     ["점유율", "possession"],
@@ -1799,7 +1804,7 @@ function renderStatistics(m) {
     ["패스 성공률", "passAccuracy"],
     ["xG", "xg"],
   ]
-    .map(([label, key]) => statRow(label, m.homeTeam, m.awayTeam, statsHome, statsAway, key))
+    .map(([label, key]) => statRow(label, m.homeTeam, m.awayTeam, statsHome, statsAway, key, colors))
     .join("");
 
   if (!rows.trim()) return "";

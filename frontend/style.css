@@ -2848,16 +2848,27 @@ table.standings-table {
 }
 
 .stat-bar {
-  height: 4px;
+  display: flex;
+  height: 6px;
   background: rgba(255, 255, 255, 0.06);
-  border-radius: 2px;
-  margin-top: 5px;
+  border-radius: 3px;
+  margin-top: 6px;
   overflow: hidden;
 }
 
+/* 양 팀 색으로 가운데서 만나는 분할 막대 (SofaScore 스타일 참고, 2026-12-20) - 배경색은 실제
+   유니폼 색(dominanceTeamColors)을 인라인 style로 넣는다. */
 .stat-bar-fill {
   height: 100%;
-  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.stat-bar-fill.home {
+  border-radius: 3px 0 0 3px;
+}
+
+.stat-bar-fill.away {
+  border-radius: 0 3px 3px 0;
 }
 
 .dominance-section {
