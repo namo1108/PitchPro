@@ -39,7 +39,7 @@ import {
 import { findAiscoreMatchId, fetchAiscoreStatistics } from "../lib/aiscoreMatchCenter.js";
 import { findScoremanMatchId, fetchScoremanStatistics } from "../lib/scoremanMatchCenter.js";
 import { findFlashscoreMatchId, fetchFlashscoreStatistics } from "../lib/flashscoreMatchCenter.js";
-import { buildLineupPrediction, buildPlayerPool, nameMatchCandidates } from "../lib/lineupPrediction.js";
+import { buildLineupPrediction, buildPlayerPool, matchAbilityRating } from "../lib/lineupPrediction.js";
 
 const LIVE_STATUSES = new Set(["IN_PLAY", "PAUSED"]);
 const SQUAD_PHOTO_CACHE_TTL_SECONDS = 6 * 60 * 60; // 스쿼드 사진은 자주 안 바뀌어 넉넉히 캐싱
@@ -448,15 +448,8 @@ export async function buildMatchDetail(env, id) {
         const fullNames = await Promise.all(allIds.map((pid) => getCachedPlayerFullName(env, pid)));
         allIds.forEach((pid, i) => {
           if (!fullNames[i]) return;
-          // 법적 전체 이름(미들네임/복성 포함)이 PDF 축약형보다 토큰이 많을 때를 대비해, 큰 부분집합부터
-          // 순서대로 시도한다(2026-12-20 - "강팀 선수 능력치가 안 맞다" 제보로 발견: 매칭 실패가 많았다).
-          for (const candidate of nameMatchCandidates(fullNames[i])) {
-            const rating = abilityDb[candidate];
-            if (typeof rating === "number") {
-              playerAbilityRatingById[pid] = rating;
-              break;
-            }
-          }
+          const rating = matchAbilityRating(fullNames[i], abilityDb);
+          if (typeof rating === "number") playerAbilityRatingById[pid] = rating;
         });
       }
     } catch (err) {

@@ -66,28 +66,51 @@ export function normalizePlayerName(name) {
   return [...tokenizeName(name)].sort().join(" ");
 }
 
+function subsetsOfSize(tokens, size) {
+  const n = tokens.length;
+  const out = [];
+  for (let mask = (1 << n) - 1; mask >= 1; mask--) {
+    let bits = 0;
+    for (let m = mask; m; m &= m - 1) bits++;
+    if (bits !== size) continue;
+    const subset = [];
+    for (let i = 0; i < n; i++) if (mask & (1 << i)) subset.push(tokens[i]);
+    out.push(subset.sort().join(" "));
+  }
+  return [...new Set(out)];
+}
+
 // API-Football의 선수 전체 이름(firstname+lastname)은 스페인/포르투갈식 복성("García Martret",
 // "Hernández Cascante")이나 미들네임까지 포함된 법적 전체 이름을 줄 때가 많은데, PDF DB는 축구계에서
 // 흔히 불리는 축약형("Eric García", "Rodrigo Hernández")으로만 들어있는 경우가 대부분이라 토큰
 // 전체가 정확히 일치해야 하는 normalizePlayerName만으로는 매칭을 놓친다(2026-12-20, "강팀 선수들
-// 능력치가 안 맞다" 제보로 발견). 토큰 2개 이상인 모든 부분집합을 큰 것부터 후보로 만들어 순서대로
-// 시도하면, "토큰 1~2개만 더 붙은" 전체 이름도 축약형 DB 항목을 찾을 수 있다. 토큰이 너무 많으면
-// (6개 초과) 조합이 폭발하니 전체 매치만 시도한다 - 실전에서 6개 넘는 이름은 거의 없다.
-export function nameMatchCandidates(name) {
+// 능력치가 안 맞다" 제보로 발견). 토큰을 하나씩 빼가며(큰 부분집합부터) DB에 걸리는지 확인한다.
+//
+// 같은 크기에서 서로 다른 조합이 동시에 DB에 걸리면(예: "Pedro Antonio Porro Sauceda"의 부분집합
+// "pedro porro"와 "pedro sauceda"가 둘 다 DB에 있던 실제 사고 - 전혀 다른 무명 선수 "Pedro Sauceda"가
+// 걸려서 레알 유망주 "Pedro Porro"의 평점이 엉뚱하게 바뀌었었다) 어느 쪽이 맞는지 알 길이 없으니
+// 매칭을 포기한다 - 오매칭보다 "모르겠으면 팀 수준 폴백"이 훨씬 안전하다. 토큰이 6개 넘으면 조합
+// 폭발 방지를 위해 전체 일치만 본다(실전에서 6개 넘는 이름은 거의 없다).
+export function matchAbilityRating(name, abilityDb) {
   const tokens = tokenizeName(name);
-  if (tokens.length <= 1) return tokens;
-  if (tokens.length > 6) return [[...tokens].sort().join(" ")];
-
-  const n = tokens.length;
-  const candidates = [];
-  for (let mask = (1 << n) - 1; mask >= 1; mask--) {
-    const subset = [];
-    for (let i = 0; i < n; i++) if (mask & (1 << i)) subset.push(tokens[i]);
-    if (subset.length < 2) continue;
-    candidates.push(subset.sort().join(" "));
+  if (!tokens.length) return undefined;
+  if (tokens.length === 1) {
+    const rating = abilityDb[tokens[0]];
+    return typeof rating === "number" ? rating : undefined;
   }
-  candidates.sort((a, b) => b.split(" ").length - a.split(" ").length);
-  return [...new Set(candidates)];
+  if (tokens.length > 6) {
+    const rating = abilityDb[[...tokens].sort().join(" ")];
+    return typeof rating === "number" ? rating : undefined;
+  }
+
+  for (let size = tokens.length; size >= 2; size--) {
+    const hits = subsetsOfSize(tokens, size)
+      .map((key) => ({ key, rating: abilityDb[key] }))
+      .filter((h) => typeof h.rating === "number");
+    if (hits.length === 1) return hits[0].rating;
+    if (hits.length >= 2) return undefined; // 애매 - 포기(더 작은 크기로 내려가도 안전해지지 않는다)
+  }
+  return undefined;
 }
 
 // 선수능력치 DB에 이름이 안 걸린(매칭 실패) 선수는 팀 시즌 득실 기반 추정치로 폴백하는데, 이 추정치는
