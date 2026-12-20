@@ -1611,7 +1611,10 @@ function dominanceY(pct) {
 // 이어서 "그래프"로 보이게 하되, 실제로는 여전히 6개 구간 표본이라는 걸 숨기지 않도록(가짜 매끈한
 // 곡선 대신) 있는 그대로의 꺾은선만 그린다. 골/카드 아이콘은 구간 중앙이 아니라 실제 발생 분에
 // 정확히 찍는다.
-function renderDominanceChart(m, baseDominance, colors) {
+// idSuffix: 이 그래프가 "정보"/"통계" 두 탭에 동시에 렌더될 수 있어(2026-12-20, renderMatchMomentum)
+// clipPath id가 같은 경기 id로 중복되면 브라우저가 먼저 나온 id로만 클리핑해 뒤쪽 그래프가 깨진다 -
+// 호출부에서 서로 다른 접미사를 넘겨 id를 분리한다.
+function renderDominanceChart(m, baseDominance, colors, idSuffix = "") {
   if (!m.goalEvents?.length && !m.cardEvents?.length) return "";
   const homeTeamId = m.homeTeam.id;
   const homeName = m.homeTeam.shortName || m.homeTeam.name;
@@ -1673,15 +1676,15 @@ function renderDominanceChart(m, baseDominance, colors) {
         <script type="application/json" data-dominance-data>${dataPayload}<\/script>
         <svg viewBox="0 0 ${DOMINANCE_CHART_W} 230" class="dominance-svg" preserveAspectRatio="none">
           <defs>
-            <clipPath id="dominanceClipAbove-${m.id}"><rect x="0" y="0" width="${DOMINANCE_CHART_W}" height="${DOMINANCE_BASELINE_Y}" /></clipPath>
-            <clipPath id="dominanceClipBelow-${m.id}"><rect x="0" y="${DOMINANCE_BASELINE_Y}" width="${DOMINANCE_CHART_W}" height="120" /></clipPath>
+            <clipPath id="dominanceClipAbove-${m.id}${idSuffix}"><rect x="0" y="0" width="${DOMINANCE_CHART_W}" height="${DOMINANCE_BASELINE_Y}" /></clipPath>
+            <clipPath id="dominanceClipBelow-${m.id}${idSuffix}"><rect x="0" y="${DOMINANCE_BASELINE_Y}" width="${DOMINANCE_CHART_W}" height="120" /></clipPath>
           </defs>
           ${gridlines}
           <line class="dominance-baseline" x1="0" y1="${DOMINANCE_BASELINE_Y}" x2="${DOMINANCE_CHART_W}" y2="${DOMINANCE_BASELINE_Y}" />
-          <path d="${areaPath}" data-team="home" fill="${colors.home}" opacity="0.14" clip-path="url(#dominanceClipAbove-${m.id})" />
-          <path d="${areaPath}" data-team="away" fill="${colors.away}" opacity="0.14" clip-path="url(#dominanceClipBelow-${m.id})" />
-          <path d="${linePath}" data-team="home" fill="none" stroke="${colors.home}" stroke-width="2" stroke-linejoin="round" clip-path="url(#dominanceClipAbove-${m.id})" />
-          <path d="${linePath}" data-team="away" fill="none" stroke="${colors.away}" stroke-width="2" stroke-linejoin="round" clip-path="url(#dominanceClipBelow-${m.id})" />
+          <path d="${areaPath}" data-team="home" fill="${colors.home}" opacity="0.14" clip-path="url(#dominanceClipAbove-${m.id}${idSuffix})" />
+          <path d="${areaPath}" data-team="away" fill="${colors.away}" opacity="0.14" clip-path="url(#dominanceClipBelow-${m.id}${idSuffix})" />
+          <path d="${linePath}" data-team="home" fill="none" stroke="${colors.home}" stroke-width="2" stroke-linejoin="round" clip-path="url(#dominanceClipAbove-${m.id}${idSuffix})" />
+          <path d="${linePath}" data-team="away" fill="none" stroke="${colors.away}" stroke-width="2" stroke-linejoin="round" clip-path="url(#dominanceClipBelow-${m.id}${idSuffix})" />
           ${eventIconsHtml}
           ${axisLabels}
           <line class="dominance-crosshair" x1="0" y1="10" x2="0" y2="200" data-dominance-crosshair />
@@ -1775,6 +1778,45 @@ function renderDominance(m, statsHome, statsAway) {
         <span class="dominance-label" data-team="away" style="color:${colors.away}">${dominance.away}% ${awayName}</span>
       </div>
       ${renderDominanceChart(m, dominance, colors)}
+    </div>
+  `;
+}
+
+// "정보" 탭에 경기 모멘텀 그래프만 따로 보여준다(2026-12-20 요청 - SofaScore 스타일로 정보 탭을
+// 리디자인해달라는 요청). "통계" 탭의 매치 도미넌스(점유율/슈팅/xG 종합 % 바)는 중복이라 빼고,
+// 시간대별 흐름 그래프만 재사용한다 - 이벤트가 하나도 없으면(아직 득점/카드가 안 나온 경기) 조용히 생략.
+function renderMatchMomentum(m) {
+  if (!m.statistics || m.statistics.length < 2) return "";
+  const statsHome = m.statistics.find((s) => s.teamId === m.homeTeam.id)?.stats || {};
+  const statsAway = m.statistics.find((s) => s.teamId === m.awayTeam.id)?.stats || {};
+  const dominance = computeDominance(statsHome, statsAway);
+  if (!dominance) return "";
+  const colors = dominanceTeamColors(m);
+  const chartHtml = renderDominanceChart(m, dominance, colors, "-info");
+  return chartHtml ? `<div class="team-section">${chartHtml}</div>` : "";
+}
+
+// "정보" 탭 최상단에 이 경기 베스트 평점 선수를 카드로 보여준다(2026-12-20 요청 - SofaScore처럼
+// "Player of the Match"를 정보 탭에서 바로 보이게). 선수 자체는 matchDetail.js가 이미 양 팀
+// 선발+교체 전원 중 최고 평점에 motm:true를 붙여줘서, 그걸 그대로 찾아 쓰기만 하면 된다.
+function motmCardHtml(m) {
+  if (!m.lineups?.length) return "";
+  const lineup = m.lineups.find((l) => [...l.startXI, ...l.substitutes].some((p) => p.motm));
+  if (!lineup) return "";
+  const player = [...lineup.startXI, ...lineup.substitutes].find((p) => p.motm);
+  if (!player || typeof player.rating !== "number") return "";
+  const team = lineup.teamId === m.homeTeam.id ? m.homeTeam : m.awayTeam;
+  return `
+    <div class="team-section">
+      <h3 class="team-section-title">이 경기 베스트 선수</h3>
+      <div class="motm-card">
+        ${playerAvatarImg(player, team.id, "motm-photo")}
+        <div class="motm-info">
+          <div class="motm-name">👑 ${player.name}</div>
+          <div class="motm-team">${crestImg(team, "motm-team-crest")}${team.shortName || team.name}</div>
+        </div>
+        <div class="motm-rating ${ratingClass(player.rating)}">${player.rating.toFixed(1)}</div>
+      </div>
     </div>
   `;
 }
@@ -2821,10 +2863,15 @@ function renderMatchDetail(m) {
   const summaryText = matchSummaryText(m);
   const summaryHtml = summaryText ? `<div class="match-summary-box">📝 ${summaryText}</div>` : "";
 
+  const momentumHtml = renderMatchMomentum(m);
+  const motmHtml = motmCardHtml(m);
+
   const infoHtml = `
     ${summaryHtml}
     ${goalsHtml}
     ${subsHtml}
+    ${momentumHtml}
+    ${motmHtml}
     <div class="detail-info-grid">
       <div class="detail-info-item">
         <div class="detail-info-label">경기장</div>

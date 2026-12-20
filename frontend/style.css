@@ -6479,6 +6479,77 @@ html[data-toss-app] .career-advance-bar {
   margin-bottom: 10px;
 }
 
+.motm-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+}
+
+.motm-photo {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--accent);
+  flex-shrink: 0;
+}
+
+.motm-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.motm-name {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.motm-team {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.motm-team-crest {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+.motm-rating {
+  flex-shrink: 0;
+  min-width: 34px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  color: #0b1510;
+}
+
+.motm-rating.great {
+  background: var(--accent);
+}
+
+.motm-rating.ok {
+  background: #f2b84a;
+}
+
+.motm-rating.poor {
+  background: var(--live-red);
+  color: #fff;
+}
+
 .mini-match-row {
   display: grid;
   grid-template-columns: auto 1fr auto 1fr;
