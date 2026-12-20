@@ -48,21 +48,57 @@ export function normalizePos(pos) {
 }
 
 // 선수능력치 PDF DB(2026-12-19)와 API-Football 라인업 이름을 대조하기 위한 정규화 - 발음기호 제거,
-// 소문자화, 영문자 외 전부 제거 후 토큰을 정렬해 이어붙인다. 토큰 정렬 덕분에 "Heung-Min Son"과
-// "Son Heung-Min" 같은 이름 순서 차이가 같은 키로 모인다. PDF 추출 과정에서 깨진 발음기호(예: Mbappé
-// -> Mbapp�)는 U+FFFD를 지워서 최대한 매칭을 시도하되, 그래도 못 찾으면 호출부가 undefined를 받아
+// 소문자화, 영문자 외 전부 제거 후 토큰화한다. PDF 추출 과정에서 깨진 발음기호(예: Mbappé ->
+// Mbapp�)는 U+FFFD를 지워서 최대한 매칭을 시도하되, 그래도 못 찾으면 호출부가 undefined를 받아
 // 팀 수준 밸런싱으로 자연스럽게 폴백한다.
-export function normalizePlayerName(name) {
-  let s = String(name || "")
+function tokenizeName(name) {
+  const s = String(name || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/\uFFFD/g, "")
     .toLowerCase()
     .replace(/[-']/g, " ") // "Dion-Johan" 같은 복합 이름이 토큰 2개로 분리되게(제거만 하면 붙어버림)
     .replace(/[^a-z\s]/g, " ");
-  const tokens = s.split(/\s+/).filter(Boolean).sort();
-  return tokens.join(" ");
+  return s.split(/\s+/).filter(Boolean);
 }
+
+export function normalizePlayerName(name) {
+  return [...tokenizeName(name)].sort().join(" ");
+}
+
+// API-Football의 선수 전체 이름(firstname+lastname)은 스페인/포르투갈식 복성("García Martret",
+// "Hernández Cascante")이나 미들네임까지 포함된 법적 전체 이름을 줄 때가 많은데, PDF DB는 축구계에서
+// 흔히 불리는 축약형("Eric García", "Rodrigo Hernández")으로만 들어있는 경우가 대부분이라 토큰
+// 전체가 정확히 일치해야 하는 normalizePlayerName만으로는 매칭을 놓친다(2026-12-20, "강팀 선수들
+// 능력치가 안 맞다" 제보로 발견). 토큰 2개 이상인 모든 부분집합을 큰 것부터 후보로 만들어 순서대로
+// 시도하면, "토큰 1~2개만 더 붙은" 전체 이름도 축약형 DB 항목을 찾을 수 있다. 토큰이 너무 많으면
+// (6개 초과) 조합이 폭발하니 전체 매치만 시도한다 - 실전에서 6개 넘는 이름은 거의 없다.
+export function nameMatchCandidates(name) {
+  const tokens = tokenizeName(name);
+  if (tokens.length <= 1) return tokens;
+  if (tokens.length > 6) return [[...tokens].sort().join(" ")];
+
+  const n = tokens.length;
+  const candidates = [];
+  for (let mask = (1 << n) - 1; mask >= 1; mask--) {
+    const subset = [];
+    for (let i = 0; i < n; i++) if (mask & (1 << i)) subset.push(tokens[i]);
+    if (subset.length < 2) continue;
+    candidates.push(subset.sort().join(" "));
+  }
+  candidates.sort((a, b) => b.split(" ").length - a.split(" ").length);
+  return [...new Set(candidates)];
+}
+
+// 선수능력치 DB에 이름이 안 걸린(매칭 실패) 선수는 팀 시즌 득실 기반 추정치로 폴백하는데, 이 추정치는
+// "그 대회 자체의 평균" 대비 상대적 위치만 본다 - 세계 최상위 리그라도 그 리그 안에서 하위권 팀
+// 소속이면 낮은 값이 나올 수 있다(2026-12-20, "프리미어리그인데 50점이 있을 수 있나" 제보로 발견 -
+// 바르셀로나/레알 소시에다드 등 강팀 선수 다수가 실제로는 이름 매칭에 실패해 이 폴백을 타고 있었다).
+// 세계적으로 수준 자체가 높은 대회는 폴백이어도 바닥을 올려준다 - DB 매칭이 된 선수는 실제 능력치를
+// 그대로 쓰므로 이 보정과 무관하다.
+export const TOP_TIER_LEAGUE_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "CL", "EL"]);
+const FALLBACK_FLOOR = { normal: 20, topTier: 55 };
+const DISPLAY_FLOOR = { normal: 30, topTier: 60 };
 
 // 포지션별로 "팀 공격력/수비력"이 그 선수 평점에 얼마나 반영되는지(공격수는 팀 공격력에 크게,
 // 골키퍼는 팀 수비력에 크게 좌우됨 - 참고 아티팩트의 CAT_ADJ와 같은 아이디어).
@@ -81,7 +117,10 @@ const DISPLAY_BLEND = { G: [0, 1], D: [0.25, 0.75], M: [0.5, 0.5], F: [0.8, 0.2]
 // abilityRating: 선수능력치 PDF DB에서 이름이 매칭된 경우의 0~100 능력치(2026-12-19) - 있으면
 // 시즌 스탯 보너스 계산을 통째로 건너뛰고 공격/수비를 이 값으로 덮어쓴다(baseline은 그대로 팀 맥락
 // 유지 - lineupMultipliers가 "팀 평균 대비 이 선수가 얼마나 강한지"를 그대로 반영하게 하기 위함).
-export function playerSubScores(pos, teamStrength, seasonStats, abilityRating) {
+// isTopTierLeague: 매칭 실패(폴백) 시에만 바닥을 끌어올린다 - DB 매칭된 선수는 실제 능력치를
+// 그대로 쓰므로(위 abilityRating 분기) 이 보정과 무관하다. baseline도 같은 바닥을 적용해야
+// lineupMultipliers(실제값 vs baseline 비교)가 왜곡되지 않는다.
+export function playerSubScores(pos, teamStrength, seasonStats, abilityRating, isTopTierLeague = false) {
   const attackBase = 50 + (teamStrength.attack - 1) * 100 * TEAM_ATTACK_WEIGHT[pos];
   const defenseBase = 50 + (1 - teamStrength.defense) * 100 * TEAM_DEFENSE_WEIGHT[pos];
 
@@ -95,23 +134,25 @@ export function playerSubScores(pos, teamStrength, seasonStats, abilityRating) {
     };
   }
 
+  const floor = isTopTierLeague ? FALLBACK_FLOOR.topTier : FALLBACK_FLOOR.normal;
   const apps = seasonStats?.appearances || 0;
   const gpa = apps > 0 ? ((seasonStats.goals || 0) + 0.5 * (seasonStats.assists || 0)) / apps : POS_MEAN_GPA[pos];
   const bonus = apps > 0 ? clamp((gpa - POS_MEAN_GPA[pos]) * PERSONAL_K[pos], -PERSONAL_CAP[pos], PERSONAL_CAP[pos]) : 0;
 
   return {
-    baselineAttack: clamp(attackBase, 20, 99),
-    baselineDefense: clamp(defenseBase, 20, 99),
-    attack: clamp(attackBase + bonus, 20, 99),
+    baselineAttack: clamp(attackBase, floor, 99),
+    baselineDefense: clamp(defenseBase, floor, 99),
+    attack: clamp(attackBase + bonus, floor, 99),
     // 공격 포인트가 많은 선수는 수비형 포지션이어도 전반적인 경기력이 좋다는 신호라 수비 쪽에도
     // 일부(30%)만 반영한다 - FW는 수비 기여를 평점에 안 섞는다(공격 보너스를 이중으로 주지 않기 위함).
-    defense: clamp(defenseBase + (pos === "F" ? 0 : bonus * 0.3), 20, 99),
+    defense: clamp(defenseBase + (pos === "F" ? 0 : bonus * 0.3), floor, 99),
   };
 }
 
-function playerRating(sub, pos) {
+function playerRating(sub, pos, isTopTierLeague = false) {
   const [wa, wd] = DISPLAY_BLEND[pos];
-  return Math.round(clamp(sub.attack * wa + sub.defense * wd, 30, 99));
+  const floor = isTopTierLeague ? DISPLAY_FLOOR.topTier : DISPLAY_FLOOR.normal;
+  return Math.round(clamp(sub.attack * wa + sub.defense * wd, floor, 99));
 }
 
 // 확정 선발 11명의 포지션 가중 평균 공격/수비 점수 vs 같은 11명의 "팀 기본값만"(개인 보너스 0) 평균을
@@ -192,7 +233,8 @@ function topScorelines(M, n = 3) {
 // playerAbilityRatingById: { [playerId]: rating(0~100) } (선수능력치 PDF DB에서 이름 매칭까지 끝낸
 // 결과 - 이름 매칭 자체는 matchDetail.js가 담당한다. 라인업 p.name은 "T. Yasui"식 약칭이라 이 모듈
 // 안에서 직접 매칭하면 거의 항상 실패하기 때문. 매칭 안 된 선수는 기존 시즌 스탯 기반 로직 그대로.)
-export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId = {}, playerAbilityRatingById = {}) {
+// competitionCode: TOP_TIER_LEAGUE_CODES에 속하면 매칭 실패 폴백의 바닥을 올린다(위 설명 참고).
+export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId = {}, playerAbilityRatingById = {}, competitionCode = null) {
   if (!match.lineups || match.lineups.length < 2) return { ready: false };
   if (!flatStandingsTable || !flatStandingsTable.length) return { ready: false };
 
@@ -205,11 +247,15 @@ export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPl
   const awayStrength = avgs && teamStrengthFromStandings(flatStandingsTable, match.awayTeam.id, avgs);
   if (!homeStrength || !awayStrength) return { ready: false };
 
+  const isTopTierLeague = TOP_TIER_LEAGUE_CODES.has(competitionCode);
+
   const buildTeamPlayers = (lineup, strength) =>
     lineup.startXI.map((p) => {
       const pos = normalizePos(p.position);
-      const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id], playerAbilityRatingById[p.id]);
-      return { id: p.id, name: p.name, number: p.number, position: pos, rating: playerRating(sub, pos), sub };
+      const abilityRating = playerAbilityRatingById[p.id];
+      const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id], abilityRating, isTopTierLeague);
+      const matched = typeof abilityRating === "number" && Number.isFinite(abilityRating);
+      return { id: p.id, name: p.name, number: p.number, position: pos, rating: playerRating(sub, pos, isTopTierLeague && !matched), sub };
     });
 
   const homePlayers = buildTeamPlayers(homeLineup, homeStrength);
@@ -248,7 +294,7 @@ export function buildLineupPrediction(match, flatStandingsTable, playerStatsByPl
 // 포메이션/슬라이더/선수 교체를 바꿀 때마다 처음부터 다시 계산할 수 있도록, buildLineupPrediction이
 // 내부적으로만 쓰던 teamStrength/avgFor와 "선발+교체 전원"의 서브스코어를 그대로 내려준다. 기존
 // buildLineupPrediction은 건드리지 않고(하위 호환), 반환 모양이 다른 별도 함수로 추가한다.
-export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId = {}, playerAbilityRatingById = {}) {
+export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId = {}, playerAbilityRatingById = {}, competitionCode = null) {
   if (!match.lineups || match.lineups.length < 2) return null;
   if (!flatStandingsTable || !flatStandingsTable.length) return null;
 
@@ -261,6 +307,8 @@ export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId
   const awayStrength = avgs && teamStrengthFromStandings(flatStandingsTable, match.awayTeam.id, avgs);
   if (!homeStrength || !awayStrength) return null;
 
+  const isTopTierLeague = TOP_TIER_LEAGUE_CODES.has(competitionCode);
+
   const buildPoolSide = (lineup, strength) => {
     const startIds = new Set(lineup.startXI.map((p) => String(p.id)));
     const everyone = [...lineup.startXI, ...(lineup.substitutes || [])];
@@ -270,7 +318,9 @@ export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId
       strength,
       players: everyone.map((p) => {
         const pos = normalizePos(p.position);
-        const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id], playerAbilityRatingById[p.id]);
+        const abilityRating = playerAbilityRatingById[p.id];
+        const sub = playerSubScores(pos, strength, playerStatsByPlayerId[p.id], abilityRating, isTopTierLeague);
+        const matched = typeof abilityRating === "number" && Number.isFinite(abilityRating);
         return {
           id: p.id,
           name: p.name,
@@ -280,7 +330,7 @@ export function buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId
           baselineDefense: sub.baselineDefense,
           attack: sub.attack,
           defense: sub.defense,
-          rating: playerRating(sub, pos),
+          rating: playerRating(sub, pos, isTopTierLeague && !matched),
           inStartXI: startIds.has(String(p.id)),
         };
       }),

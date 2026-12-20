@@ -39,7 +39,7 @@ import {
 import { findAiscoreMatchId, fetchAiscoreStatistics } from "../lib/aiscoreMatchCenter.js";
 import { findScoremanMatchId, fetchScoremanStatistics } from "../lib/scoremanMatchCenter.js";
 import { findFlashscoreMatchId, fetchFlashscoreStatistics } from "../lib/flashscoreMatchCenter.js";
-import { buildLineupPrediction, buildPlayerPool, normalizePlayerName } from "../lib/lineupPrediction.js";
+import { buildLineupPrediction, buildPlayerPool, nameMatchCandidates } from "../lib/lineupPrediction.js";
 
 const LIVE_STATUSES = new Set(["IN_PLAY", "PAUSED"]);
 const SQUAD_PHOTO_CACHE_TTL_SECONDS = 6 * 60 * 60; // 스쿼드 사진은 자주 안 바뀌어 넉넉히 캐싱
@@ -447,8 +447,16 @@ export async function buildMatchDetail(env, id) {
       if (abilityDb) {
         const fullNames = await Promise.all(allIds.map((pid) => getCachedPlayerFullName(env, pid)));
         allIds.forEach((pid, i) => {
-          const rating = fullNames[i] && abilityDb[normalizePlayerName(fullNames[i])];
-          if (typeof rating === "number") playerAbilityRatingById[pid] = rating;
+          if (!fullNames[i]) return;
+          // 법적 전체 이름(미들네임/복성 포함)이 PDF 축약형보다 토큰이 많을 때를 대비해, 큰 부분집합부터
+          // 순서대로 시도한다(2026-12-20 - "강팀 선수 능력치가 안 맞다" 제보로 발견: 매칭 실패가 많았다).
+          for (const candidate of nameMatchCandidates(fullNames[i])) {
+            const rating = abilityDb[candidate];
+            if (typeof rating === "number") {
+              playerAbilityRatingById[pid] = rating;
+              break;
+            }
+          }
         });
       }
     } catch (err) {
@@ -528,11 +536,11 @@ export async function buildMatchDetail(env, id) {
   // 경기예측 탭(2026-12-19) - 라인업/순위표가 둘 다 있어야 의미가 있고, 없으면 buildLineupPrediction이
   // 알아서 {ready:false}로 빠진다. 선수 스탯 호출 일부 실패 등으로 전체가 죽지 않도록 방어.
   try {
-    match.lineupPrediction = buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId, playerAbilityRatingById);
+    match.lineupPrediction = buildLineupPrediction(match, flatStandingsTable, playerStatsByPlayerId, playerAbilityRatingById, match.competition.code);
     // 포메이션/전술/선수 교체 시뮬레이터(2026-12-18 확장) - 프론트가 그 자리에서 재계산할 수 있게
     // 선발+교체 전원의 서브스코어와 팀 강도를 같이 내려준다. 순위표/라인업이 없으면 null로 빠지므로
     // 조용히 생략(기존 ready:false 폴백과 동일 패턴).
-    const pool = buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId, playerAbilityRatingById);
+    const pool = buildPlayerPool(match, flatStandingsTable, playerStatsByPlayerId, playerAbilityRatingById, match.competition.code);
     if (pool) match.lineupPrediction.pool = pool;
   } catch (err) {
     console.error("lineup prediction build failed:", err);
