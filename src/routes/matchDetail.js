@@ -396,64 +396,77 @@ export async function buildMatchDetail(env, id) {
   await Promise.all(fetchTasks);
 
   // 라인업은 킥오프 전(발표된 경우)/라이브/종료 모두에서 의미가 있어 상태와 무관하게 위에서 항상 시도했다.
-  if (match.lineups.length >= 2) {
-    try {
-      const [homeMap, awayMap] = await Promise.all([
-        getSquadInfoMap(env, match.homeTeam.id),
-        getSquadInfoMap(env, match.awayTeam.id),
-      ]);
-      const infoMap = { ...awayMap, ...homeMap };
-      const subOffByPlayerName = new Map(match.substitutions.map((s) => [s.playerOut, s.minute]));
-      const kleaguePhotos = await getKLeaguePlayerPhotoMap(env);
-
-      match.lineups.forEach((lineup) => {
-        [...lineup.startXI, ...lineup.substitutes].forEach((p) => {
-          const info = infoMap[p.id];
-          const kleagueOverride = lookupKLeaguePlayerPhoto(kleaguePhotos, lineup.teamId, p.number);
-          p.photo = kleagueOverride || info?.photo || null;
-          p.age = info?.age ?? null;
-          p.rating = ratingsMap[p.id]?.rating ?? null;
-          p.subbedOffMinute = subOffByPlayerName.get(p.name) || null;
-        });
-      });
-    } catch (err) {
-      console.error("lineup player photo/rating enrichment failed:", err);
-    }
-  }
-
-  // 경기예측 탭용 - 선발+교체 전원의 이번 시즌 득점/도움/출전 합산치를 모은다. 포메이션/선수 교체
-  // 시뮬레이터(2026-12-18 확장)에서 교체 선수도 선택지로 보여주려면 교체 선수 스탯도 필요해서,
-  // 평점 계산에서 제외했던 교체 명단도 포함시킨다.
+  // 사진/평점 보강, 경기예측용 시즌 스탯, 선수능력치 DB 매칭 세 가지는 서로 의존 관계가 없는데도
+  // 예전엔 순서대로(직렬로) await해서 상세 페이지가 느렸다(2026-12-20 "탭 클릭하면 반응이 느리다"
+  // 제보) - 선수마다 업스트림 호출이 여러 건(스탯 시즌별 2회 등)이라 선발+교체 40명 기준 순서대로
+  // 쌓이면 체감 지연이 컸다. 셋 다 Promise.all로 동시에 돌려서 가장 느린 것 하나만큼만 기다리게 한다.
   let playerStatsByPlayerId = {};
   let playerAbilityRatingById = {};
   if (match.lineups.length >= 2) {
     const allIds = [...new Set(match.lineups.flatMap((l) => [...l.startXI, ...l.substitutes].map((p) => p.id)))];
 
-    try {
-      const statsList = await Promise.all(allIds.map((pid) => getCachedPlayerSeasonStats(env, pid)));
+    const [, statsList, abilityResult] = await Promise.all([
+      (async () => {
+        try {
+          const [homeMap, awayMap] = await Promise.all([
+            getSquadInfoMap(env, match.homeTeam.id),
+            getSquadInfoMap(env, match.awayTeam.id),
+          ]);
+          const infoMap = { ...awayMap, ...homeMap };
+          const subOffByPlayerName = new Map(match.substitutions.map((s) => [s.playerOut, s.minute]));
+          const kleaguePhotos = await getKLeaguePlayerPhotoMap(env);
+
+          match.lineups.forEach((lineup) => {
+            [...lineup.startXI, ...lineup.substitutes].forEach((p) => {
+              const info = infoMap[p.id];
+              const kleagueOverride = lookupKLeaguePlayerPhoto(kleaguePhotos, lineup.teamId, p.number);
+              p.photo = kleagueOverride || info?.photo || null;
+              p.age = info?.age ?? null;
+              p.rating = ratingsMap[p.id]?.rating ?? null;
+              p.subbedOffMinute = subOffByPlayerName.get(p.name) || null;
+            });
+          });
+        } catch (err) {
+          console.error("lineup player photo/rating enrichment failed:", err);
+        }
+      })(),
+      // 경기예측 탭용 - 선발+교체 전원의 이번 시즌 득점/도움/출전 합산치를 모은다. 포메이션/선수 교체
+      // 시뮬레이터(2026-12-18 확장)에서 교체 선수도 선택지로 보여주려면 교체 선수 스탯도 필요해서,
+      // 평점 계산에서 제외했던 교체 명단도 포함시킨다.
+      Promise.all(allIds.map((pid) => getCachedPlayerSeasonStats(env, pid))).catch((err) => {
+        console.error("lineup prediction player stats fetch failed:", err);
+        return null;
+      }),
+      // 선수능력치 PDF DB(2026-12-19) - 이름이 걸리면 시즌 스탯 보너스 대신 이 평점을 그대로 쓴다.
+      // KV 전체 블롭(이름->평점) 하나를 그대로 읽어온다 - 데이터가 수만 건이라 워커 번들엔 안 넣는다.
+      // 라인업/스쿼드 양쪽 다 p.name이 "T. Yasui"식 약칭이라(실제 API 응답 확인 완료) 매칭에 못 쓰고,
+      // 선수 프로필(firstname/lastname)에서 조합한 전체 이름으로 대조한다.
+      (async () => {
+        try {
+          const abilityDb = await getJSON(env, KV_KEYS.playerAbilityDb);
+          if (!abilityDb) return null;
+          const fullNames = await Promise.all(allIds.map((pid) => getCachedPlayerFullName(env, pid)));
+          return { abilityDb, fullNames };
+        } catch (err) {
+          console.error("player ability db fetch failed:", err);
+          return null;
+        }
+      })(),
+    ]);
+
+    if (Array.isArray(statsList)) {
       allIds.forEach((pid, i) => {
         playerStatsByPlayerId[pid] = statsList[i];
       });
-    } catch (err) {
-      console.error("lineup prediction player stats fetch failed:", err);
     }
 
-    // 선수능력치 PDF DB(2026-12-19) - 이름이 걸리면 시즌 스탯 보너스 대신 이 평점을 그대로 쓴다.
-    // KV 전체 블롭(이름->평점) 하나를 그대로 읽어온다 - 데이터가 수만 건이라 워커 번들엔 안 넣는다.
-    // 라인업/스쿼드 양쪽 다 p.name이 "T. Yasui"식 약칭이라(실제 API 응답 확인 완료) 매칭에 못 쓰고,
-    // 선수 프로필(firstname/lastname)에서 조합한 전체 이름으로 대조한다.
-    try {
-      const abilityDb = await getJSON(env, KV_KEYS.playerAbilityDb);
-      if (abilityDb) {
-        const fullNames = await Promise.all(allIds.map((pid) => getCachedPlayerFullName(env, pid)));
-        allIds.forEach((pid, i) => {
-          if (!fullNames[i]) return;
-          const rating = matchAbilityRating(fullNames[i], abilityDb);
-          if (typeof rating === "number") playerAbilityRatingById[pid] = rating;
-        });
-      }
-    } catch (err) {
-      console.error("player ability db fetch failed:", err);
+    if (abilityResult) {
+      const { abilityDb, fullNames } = abilityResult;
+      allIds.forEach((pid, i) => {
+        if (!fullNames[i]) return;
+        const rating = matchAbilityRating(fullNames[i], abilityDb);
+        if (typeof rating === "number") playerAbilityRatingById[pid] = rating;
+      });
     }
   }
 
