@@ -242,6 +242,20 @@ export async function loadMatches(opts = {}) {
     state.loadedOffsets.add(state.dayOffset);
     if (!opts.silent && !alreadyLoaded) fadeIn(el.matchesList);
     startAutoRefresh();
+
+    // "오늘" 화면일 때만 내일 경기도 미리 받아와 상단 주요경기 캐러셀 풀을 넓힌다(2026-12-20 요청 -
+    // "그날, 그다음날 진짜 주요 경기... 4~5경기 골라서"). 과거/미래 날짜를 직접 넘겨보는 중엔 그
+    // 날짜 경기만으로 캐러셀을 구성한다(이미 renderMatches 안에서 처리됨) - 굳이 또 다른 날짜를
+    // 끌어올 필요가 없다. 실패해도 오늘 경기만으로 이미 캐러셀이 떠 있으니 조용히 무시한다.
+    if (state.dayOffset === 0) {
+      const tomorrowIso = toISODate(dateWithOffset(1));
+      fetchJSON(`/matches?date=${tomorrowIso}`)
+        .then((tomorrowData) => {
+          if (requestId !== matchesRequestId) return;
+          updateFeaturedCarouselPool(matches, tomorrowData.matches || []);
+        })
+        .catch(() => {});
+    }
   } catch (err) {
     if (requestId !== matchesRequestId) return;
     if (!opts.silent && !alreadyLoaded) el.matchesList.innerHTML = `<div class="error-state">경기 정보를 불러오지 못했습니다.<br>${err.message}</div>`;
@@ -891,37 +905,129 @@ function matchListRank(code) {
   return idx === -1 ? MATCH_LIST_TIERS.length : idx;
 }
 
-function pickFeaturedMatch(matches) {
-  // 내가 팔로우(즐겨찾기)한 팀의 경기가 있으면 무조건 최우선 - 예전엔 "라이브 경기가 하나라도 있으면
-  // 라이브 경기 중에서만" 골랐었는데, 그러면 내 팀 경기가 아직 킥오프 전이고 다른 경기가 먼저 라이브면
-  // 내 팀 경기가 아예 후보에서 밀려났다(사용자 요청, 2026-08-08).
-  const followedMatches = matches.filter(isFollowedMatch);
-  if (followedMatches.length) {
-    const liveFollowed = followedMatches.filter((m) => LIVE_STATUSES.has(m.status));
-    const pool = liveFollowed.length ? liveFollowed : followedMatches;
-    return pool.slice().sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate))[0];
-  }
+// 상단 "주요 경기" 캐러셀에 넣을 최대 5경기를 고른다(2026-12-20 요청 - "그날, 그다음날 진짜 주요
+// 상위리그 경기나 k리그 경기 있으면 4~5경기 골라서 자동으로 5초뒤에 넘기면서"). 예전엔 1경기만
+// 골라 보여줬는데(pickFeaturedMatch), 그 우선순위(내 팀 > 라이브 > 대회 티어순)를 유지하면서 N개를
+// 뽑도록 확장했다 - 내 팀(즐겨찾기) 경기는 대회 격과 무관하게 항상 먼저 들어가고, 그 다음은 진짜
+// 주요 대회(세계 상위 리그/대륙컵대회/K리그)만 추려 라이브 > 곧 시작할 순서(오늘+내일 통틀어 가장
+// 이른 순) > 최근 종료 순으로 채운다. "내일 경기"는 오늘 날짜 목록엔 없으므로 호출부(loadMatches)가
+// 따로 받아와 pool에 더해준다.
+const FEATURED_CAROUSEL_SIZE = 5;
 
-  const liveMatches = matches.filter((m) => LIVE_STATUSES.has(m.status));
-  const pool = liveMatches.length ? liveMatches : matches;
-  const isLivePool = liveMatches.length > 0;
+function isMajorForCarousel(code) {
+  return competitionRank(code) <= 2; // 월드컵/대륙간컵대회/세계 상위 리그(K리그 포함) - 컵대회 티어는 제외
+}
 
-  return pool
-    .slice()
+function pickFeaturedMatches(todayMatches, tomorrowMatches) {
+  const followed = todayMatches.filter(isFollowedMatch);
+  const pool = [...todayMatches, ...tomorrowMatches].filter((m) => isMajorForCarousel(m.competition.code));
+
+  const live = pool
+    .filter((m) => LIVE_STATUSES.has(m.status) && !m.dataStale)
     .sort((a, b) => {
       const rankDiff = competitionRank(a.competition.code) - competitionRank(b.competition.code);
       if (rankDiff !== 0) return rankDiff;
-      // 같은 티어의 라이브 K리그 경기끼리는 순위표상 더 상위권 팀들의 맞대결을 우선한다.
-      if (isLivePool && a.competition.code === b.competition.code && (a.competition.code === "KL1" || a.competition.code === "KL2")) {
+      // 같은 시간에 여러 K리그 경기가 라이브면 순위표상 더 상위권 팀들의 맞대결을 우선한다.
+      if (a.competition.code === b.competition.code && (a.competition.code === "KL1" || a.competition.code === "KL2")) {
         const scoreA = teamRankScore(a);
         const scoreB = teamRankScore(b);
         if (scoreA != null && scoreB != null && scoreA !== scoreB) return scoreA - scoreB;
       }
       return new Date(a.utcDate) - new Date(b.utcDate);
-    })[0];
+    });
+  const now = Date.now();
+  const upcoming = pool
+    .filter((m) => !LIVE_STATUSES.has(m.status) && m.status !== "FINISHED" && new Date(m.utcDate).getTime() > now)
+    .sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate));
+  const finished = pool.filter((m) => m.status === "FINISHED").sort((a, b) => new Date(b.utcDate) - new Date(a.utcDate));
+
+  const seen = new Set();
+  const ordered = [];
+  for (const m of [...followed, ...live, ...upcoming, ...finished]) {
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    ordered.push(m);
+    if (ordered.length >= FEATURED_CAROUSEL_SIZE) break;
+  }
+  return ordered;
+}
+
+// 주요 경기 캐러셀 - 5초마다 자동으로 다음 카드로 넘어간다(2026-12-20 요청). renderMatches가
+// 호출될 때마다(날짜 전환 등) 반드시 stopFeaturedCarousel()로 이전 타이머부터 지워야 한다 - 안
+// 그러면 이미 DOM에서 사라진 캐러셀을 계속 넘기려는 타이머가 쌓인다.
+let carouselTimer = null;
+let carouselState = null;
+
+function stopFeaturedCarousel() {
+  if (carouselTimer) {
+    clearInterval(carouselTimer);
+    carouselTimer = null;
+  }
+  carouselState = null;
+}
+
+function goToCarouselSlide(i, userInitiated) {
+  if (!carouselState) return;
+  const { track, dotsWrap, items } = carouselState;
+  const index = ((i % items.length) + items.length) % items.length;
+  carouselState.index = index;
+  track.style.transform = `translateX(-${index * 100}%)`;
+  dotsWrap?.querySelectorAll(".hero-carousel-dot").forEach((d, di) => d.classList.toggle("active", di === index));
+  if (userInitiated) startCarouselTimer();
+}
+
+function startCarouselTimer() {
+  if (carouselTimer) clearInterval(carouselTimer);
+  if (!carouselState || carouselState.items.length <= 1) return;
+  carouselTimer = setInterval(() => goToCarouselSlide(carouselState.index + 1, false), 5000);
+}
+
+function renderFeaturedCarousel(items) {
+  const wrap = document.createElement("div");
+  wrap.className = "hero-carousel";
+
+  const track = document.createElement("div");
+  track.className = "hero-carousel-track";
+  items.forEach((m) => track.appendChild(renderHeroCard(m)));
+  wrap.appendChild(track);
+
+  let dotsWrap = null;
+  if (items.length > 1) {
+    dotsWrap = document.createElement("div");
+    dotsWrap.className = "hero-carousel-dots";
+    items.forEach((_, i) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "hero-carousel-dot";
+      dot.addEventListener("click", () => goToCarouselSlide(i, true));
+      dotsWrap.appendChild(dot);
+    });
+    wrap.appendChild(dotsWrap);
+  }
+
+  carouselState = { track, dotsWrap, items, index: 0 };
+  goToCarouselSlide(0, false);
+  startCarouselTimer();
+  return wrap;
+}
+
+// 내일 경기 응답이 도착했을 때 이미 떠 있는 캐러셀 카드만 새 풀로 다시 그린다(2026-12-20) - 아래
+// 리그별 목록은 건드리지 않는다. 내일 경기가 오늘 목록에 섞여 나올 일이 없으므로, 캐러셀에만 반영
+// 되면 충분하다(완벽한 중복 제거보다 단순함을 택함).
+function updateFeaturedCarouselPool(todayMatches, tomorrowMatches) {
+  const section = el.matchesList.querySelector(".featured-section");
+  if (!section) return; // 오늘 목록 자체에 주요 경기 후보가 없던 날
+  const items = pickFeaturedMatches(todayMatches, tomorrowMatches);
+  if (!items.length) return;
+  const oldCarousel = section.querySelector(".hero-carousel");
+  const newCarousel = renderFeaturedCarousel(items);
+  if (oldCarousel) oldCarousel.replaceWith(newCarousel);
+  else section.appendChild(newCarousel);
 }
 
 function renderMatches(matches) {
+  stopFeaturedCarousel();
+
   if (!matches.length) {
     el.matchesList.innerHTML = '<div class="empty-state">해당 날짜에 예정된 경기가 없습니다.</div>';
     fadeIn(el.matchesList);
@@ -935,10 +1041,11 @@ function renderMatches(matches) {
 
   el.matchesList.innerHTML = "";
 
-  const featured = pickFeaturedMatch(matches);
-  const rest = featured ? matches.filter((m) => m.id !== featured.id) : matches;
+  const featuredMatches = pickFeaturedMatches(matches, []);
+  const featuredIds = new Set(featuredMatches.map((m) => m.id));
+  const rest = featuredMatches.length ? matches.filter((m) => !featuredIds.has(m.id)) : matches;
 
-  if (featured) {
+  if (featuredMatches.length) {
     const section = document.createElement("div");
     section.className = "featured-section";
 
@@ -956,7 +1063,7 @@ function renderMatches(matches) {
     }
     section.appendChild(header);
 
-    section.appendChild(renderHeroCard(featured));
+    section.appendChild(renderFeaturedCarousel(featuredMatches));
     el.matchesList.appendChild(section);
   }
 
@@ -1758,6 +1865,52 @@ function wireDominanceChart(wrap) {
   hitRect.addEventListener("pointermove", (e) => showAt(e.clientX));
   hitRect.addEventListener("pointerleave", hide);
   hitRect.addEventListener("touchstart", (e) => showAt(e.touches[0].clientX), { passive: true });
+}
+
+// 경기 상세 "정보" 탭 킥오프 카운트다운(2026-12-20 요청 - "오후 11시 경기면 06:51:10 이런식으로
+// 카운팅"). renderMatchDetail이 호출될 때마다(다른 경기로 이동/탭 재진입) 이전 타이머를 반드시
+// 먼저 지워야 한다 - 안 그러면 과거 경기 엘리먼트를 계속 찾다 못 찾는 타이머가 쌓인다. 엘리먼트가
+// DOM에서 사라지면(다른 화면으로 이동 등) 그걸 감지해 스스로 멈춘다(별도 네비게이션 훅 없이도
+// 누수 없이 정리됨).
+let kickoffCountdownTimer = null;
+
+function formatCountdown(ms) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  const clock = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+  return days > 0 ? `${days}일 ${clock}` : clock;
+}
+
+function wireKickoffCountdown(elx) {
+  if (kickoffCountdownTimer) {
+    clearInterval(kickoffCountdownTimer);
+    kickoffCountdownTimer = null;
+  }
+  if (!elx) return;
+  const kickoff = new Date(elx.dataset.kickoff).getTime();
+  if (Number.isNaN(kickoff)) return;
+
+  const tick = () => {
+    if (!elx.isConnected) {
+      clearInterval(kickoffCountdownTimer);
+      kickoffCountdownTimer = null;
+      return;
+    }
+    const remaining = kickoff - Date.now();
+    if (remaining <= 0) {
+      elx.textContent = "⏱ 곧 시작";
+      clearInterval(kickoffCountdownTimer);
+      kickoffCountdownTimer = null;
+      return;
+    }
+    elx.textContent = `⏱ 킥오프까지 ${formatCountdown(remaining)}`;
+  };
+  tick();
+  kickoffCountdownTimer = setInterval(tick, 1000);
 }
 
 function renderDominance(m, statsHome, statsAway) {
@@ -2815,6 +2968,10 @@ function renderMatchDetail(m) {
   const away = m.score.fullTime.away;
   const hasScore = home !== null && home !== undefined;
 
+  // 킥오프 전 경기는 "몇시 예정" 대신 실시간으로 줄어드는 카운트다운을 보여준다(2026-12-20 요청 -
+  // "오후 11시 경기면 06:51:10 이런식으로 카운팅"). 시각 자체는 그대로 두고 그 옆/아래에 덧붙이며,
+  // 실제 초 단위 갱신은 renderMatchDetail 맨 아래 wireKickoffCountdown()이 DOM 삽입 후 담당한다.
+  const isUpcoming = !m.dataStale && !isLive && !isFinished && m.status !== "TIME_TBD";
   const statusClass = m.dataStale ? "stale" : isLive ? "live" : isFinished ? "finished" : "";
   const statusText = m.dataStale
     ? "⏱ 업데이트 지연"
@@ -2905,6 +3062,7 @@ function renderMatchDetail(m) {
         </div>
       </div>
       <div class="scoreboard-status ${statusClass}">${statusText}</div>
+      ${isUpcoming ? `<div class="scoreboard-countdown" data-kickoff-countdown data-kickoff="${m.utcDate}">--:--:--</div>` : ""}
       ${htHtml}
     </div>
 
@@ -2964,6 +3122,7 @@ function renderMatchDetail(m) {
 
   el.detailContent.querySelectorAll("[data-dominance-chart]").forEach((wrap) => wireDominanceChart(wrap));
   patchFallbackTeamColors(el.detailContent, m);
+  wireKickoffCountdown(el.detailContent.querySelector("[data-kickoff-countdown]"));
 
   initLineupPredictionSim(el.detailContent, m);
 

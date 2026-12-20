@@ -876,6 +876,44 @@ html[data-toss-app] .content {
   margin-bottom: 22px;
 }
 
+.hero-carousel {
+  overflow: hidden;
+}
+
+.hero-carousel-track {
+  display: flex;
+  transition: transform 0.4s var(--ease, ease);
+}
+
+.hero-carousel-track > .hero-match-card {
+  flex: 0 0 100%;
+  width: 100%;
+}
+
+.hero-carousel-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.hero-carousel-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: width 0.2s ease, background 0.2s ease, border-radius 0.2s ease;
+}
+
+.hero-carousel-dot.active {
+  width: 18px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
 .section-header-row {
   display: flex;
   align-items: center;
@@ -2725,6 +2763,15 @@ table.standings-table {
 
 .scoreboard-status.stale {
   color: var(--gold);
+}
+
+.scoreboard-countdown {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  letter-spacing: 0.02em;
 }
 
 /* 경기 상세 카드도 리그 탭과 같은 --t-* 토큰을 그대로 쓴다(위 #view-leagues/#view-detail 공용 블록
