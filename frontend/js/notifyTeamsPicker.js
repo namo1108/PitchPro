@@ -89,13 +89,13 @@ export function openNotifyMatchesPicker(title, matches, onChange) {
 
   // 전체 선택/해제 - 이미 켜진 경기는 건드리지 않고, 목표 상태(전체 켜기/끄기)와 다른 것만 토글한다
   // (toggleWatch는 "뒤집기"만 지원해서, 이미 원하는 상태인 걸 또 토글하면 안 된다).
+  // 각 경기마다 서버 반영까지 await로 순서대로 기다리면 네트워크 왕복 시간만큼 체크박스가
+  // 하나씩 늦게 켜지는 것처럼 보인다 - Promise.all로 전부 동시에 쏴서 한 번에 켜지게 한다.
   const selectAllInput = wrap.querySelector("#notify-picker-selectall");
   selectAllInput.addEventListener("change", async () => {
     const targetWatched = selectAllInput.checked;
     const toApply = matchInputs.filter((input) => input.checked !== targetWatched);
-    for (const input of toApply) {
-      await applyToggle(input);
-    }
+    await Promise.all(toApply.map((input) => applyToggle(input)));
     selectAllInput.checked = matchInputs.every((input) => input.checked);
   });
 }
