@@ -66,18 +66,31 @@ export function normalizePlayerName(name) {
   return [...tokenizeName(name)].sort().join(" ");
 }
 
+// PDF 추출 과정에서 발음기호 글자가 통째로 날아가는 경우가 있다(예: "Koundé"->"Kound",
+// "Modrić"->"Modri" - 악센트 제거가 아니라 글자 자체가 소실됨, 2026-12-20 Modrić 사례로 발견).
+// 5자 이상인 토큰만 "끝 1글자 뺀 버전"도 같이 후보로 둔다(4자 이하는 오매칭 위험이 커서 제외).
+function tokenVariants(token) {
+  return token.length >= 5 ? [token, token.slice(0, -1)] : [token];
+}
+
 function subsetsOfSize(tokens, size) {
   const n = tokens.length;
-  const out = [];
+  const out = new Set();
   for (let mask = (1 << n) - 1; mask >= 1; mask--) {
     let bits = 0;
     for (let m = mask; m; m &= m - 1) bits++;
     if (bits !== size) continue;
-    const subset = [];
-    for (let i = 0; i < n; i++) if (mask & (1 << i)) subset.push(tokens[i]);
-    out.push(subset.sort().join(" "));
+    const positions = [];
+    for (let i = 0; i < n; i++) if (mask & (1 << i)) positions.push(i);
+    let combos = [[]];
+    for (const i of positions) {
+      const next = [];
+      for (const combo of combos) for (const variant of tokenVariants(tokens[i])) next.push([...combo, variant]);
+      combos = next;
+    }
+    for (const combo of combos) out.add([...combo].sort().join(" "));
   }
-  return [...new Set(out)];
+  return [...out];
 }
 
 // API-Football의 선수 전체 이름(firstname+lastname)은 스페인/포르투갈식 복성("García Martret",
