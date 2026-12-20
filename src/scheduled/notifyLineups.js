@@ -2,8 +2,27 @@ import { getJSON, putJSON } from "../lib/kv.js";
 import { KV_KEYS, NATIONAL_TEAM_COMPETITION_CODES } from "../lib/config.js";
 import * as apiFootball from "../sources/apiFootball.js";
 import { loadSubscriptions, filterInterested, sendToSubscriber } from "../lib/subscriptions.js";
+import { findKLeagueGameRef, fetchKLeagueMatchPageHtml, parseKLeagueLineups } from "../lib/kleagueMatchCenter.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// API-Football은 공식 확정 라인업을 킥오프 20~40분 전쯤에야 API로 내려주는 경우가 많아, K리그
+// 경기만큼은 자체 공식 사이트(kleague.com)에서 먼저 올라왔는지도 같이 확인한다(2026-12-20 사용자
+// 요청 - "풋몹은 1시간 전에 뜨는데 우리는 30분에 온다"). matchDetail.js의 fillFromKLeague와 같은
+// 소스지만, 여기서는 알림 발송 여부 판단용으로 라인업 존재 유무만 보고 내용은 저장하지 않는다.
+const KLEAGUE_CODES = new Set(["KL1", "KL2"]);
+async function hasKLeagueLineups(env, match) {
+  if (!KLEAGUE_CODES.has(match.competition.code)) return false;
+  try {
+    const ref = await findKLeagueGameRef(env, match.id);
+    if (!ref) return false;
+    const html = await fetchKLeagueMatchPageHtml(ref);
+    const lineups = parseKLeagueLineups(html, match.homeTeam.id, match.awayTeam.id);
+    return lineups.length >= 2;
+  } catch {
+    return false;
+  }
+}
 
 // 킥오프 60분 전부터 확인 시작(사용자 요청, 2026-08-08 - API-Football은 보통 킥오프 1시간 전쯤 라인업을 올림).
 // 한 번 발표됐다고 확인되면(match.lineupsAnnounced=true) 그 경기는 다시 조회하지 않는다 -> API 절약.
@@ -49,13 +68,15 @@ export async function notifyLineups(env) {
   // (2026-09-20, "레이트리밋이 계속 걸린다" 재조사 중 발견 - 일일/시간별 총량 자체는 여유 있었음).
   for (const [idx, match] of candidates.entries()) {
     if (idx > 0) await sleep(250);
-    let lineupsRaw;
+    let announced = false;
     try {
-      lineupsRaw = await apiFootball.getFixtureLineups(env, match.id);
+      const lineupsRaw = await apiFootball.getFixtureLineups(env, match.id);
+      announced = Boolean(lineupsRaw.response && lineupsRaw.response.length >= 2);
     } catch {
-      continue;
+      // 무시 - 아래 kleague.com 폴백으로 이어간다
     }
-    if (!lineupsRaw.response || lineupsRaw.response.length < 2) continue; // 아직 미발표
+    if (!announced) announced = await hasKLeagueLineups(env, match);
+    if (!announced) continue; // 아직 미발표
 
     match.lineupsAnnounced = true;
     matchesChanged = true;
