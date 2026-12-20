@@ -3,6 +3,7 @@ import { KV_KEYS, NATIONAL_TEAM_COMPETITION_CODES } from "../lib/config.js";
 import * as apiFootball from "../sources/apiFootball.js";
 import { loadSubscriptions, filterInterested, sendToSubscriber } from "../lib/subscriptions.js";
 import { findKLeagueGameRef, fetchKLeagueMatchPageHtml, parseKLeagueLineups } from "../lib/kleagueMatchCenter.js";
+import { fetchGoalLiveScores, findGoalMatchId, hasGoalLineups } from "../lib/goalMatchCenter.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -38,6 +39,12 @@ const POST_KICKOFF_GRACE_MS = 20 * 60 * 1000;
 const NOTIFIED_TTL_SECONDS = 6 * 60 * 60;
 const NOTIFIED_KEY_PREFIX = "lineupnotified:";
 
+// 빅5리그/에레디비지에/J1리그는 kleague.com 같은 자체 공식 소스가 없어서, 같은 역할을 Goal.com으로
+// 대신한다(2026-12-20 - "프리미어리그, 분데스리가... J리그는 안 되냐" 사용자 요청). SofaScore/WhoScored와
+// 달리 Goal.com은 봇 차단이 없어 바로 붙일 수 있었다 - 실제로 API-Football보다 빠른지는 아직 실전
+// 검증 전이라, kleague.com과 같은 "경쟁시켜서 먼저 뜨는 쪽 사용" 패턴을 그대로 따른다.
+const GOAL_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "DED", "J1"]);
+
 export async function notifyLineups(env) {
   const matchesBlob = await getJSON(env, KV_KEYS.matches);
   const all = matchesBlob?.matches || [];
@@ -62,6 +69,16 @@ export async function notifyLineups(env) {
 
   if (!candidates.length) return;
 
+  // Goal.com 라이브스코어 목록은 경기 하나하나가 아니라 한 번에 전 대회를 긁어오는 페이지라, 후보
+  // 중 빅5리그/에레디비지에/J1리그가 하나라도 있으면 이번 틱에 딱 한 번만 받아 모든 후보가 공유한다.
+  const needsGoal = candidates.some((m) => GOAL_CODES.has(m.competition.code));
+  const goalGroups = needsGoal
+    ? await fetchGoalLiveScores().catch((err) => {
+        console.error("goal.com livescores fetch failed:", err);
+        return null;
+      })
+    : null;
+
   let matchesChanged = false;
 
   // 경기 사이에 짧게 쉬어서 여러 경기를 한꺼번에(대기 없이) 조회할 때 순간 호출량이 튀는 걸 막는다
@@ -76,6 +93,16 @@ export async function notifyLineups(env) {
       // 무시 - 아래 kleague.com 폴백으로 이어간다
     }
     if (!announced) announced = await hasKLeagueLineups(env, match);
+    if (!announced && goalGroups && GOAL_CODES.has(match.competition.code)) {
+      const goalId = findGoalMatchId(goalGroups, match);
+      if (goalId) {
+        try {
+          announced = await hasGoalLineups(goalId);
+        } catch (err) {
+          console.error("goal.com lineups fetch failed:", err);
+        }
+      }
+    }
     if (!announced) continue; // 아직 미발표
 
     match.lineupsAnnounced = true;
