@@ -2920,6 +2920,25 @@ table.standings-table {
   border-radius: 0 3px 3px 0;
 }
 
+.stat-group {
+  margin-top: 18px;
+}
+
+.stat-group:first-child {
+  margin-top: 0;
+}
+
+.stat-group-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
 .dominance-section {
   margin-top: 18px;
   padding-top: 14px;

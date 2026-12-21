@@ -2020,56 +2020,85 @@ function renderStatistics(m) {
   const statsAway = hasStats ? m.statistics.find((s) => s.teamId === m.awayTeam.id)?.stats || {} : {};
   const colors = dominanceTeamColors(m);
 
-  const rows = [
-    ["점유율", "possession"],
-    ["xG", "xg"],
-    ["xGOT", "xgot"],
-    ["슈팅", "shotsTotal"],
-    ["유효 슈팅", "shotsOnGoal"],
-    ["빗나간 슈팅", "shotsOffGoal"],
-    ["막힌 슈팅", "blockedShots"],
-    ["박스 안 슈팅", "shotsInsideBox"],
-    ["박스 밖 슈팅", "shotsOutsideBox"],
-    ["골대", "hitWoodwork"],
-    ["빅찬스", "bigChances"],
-    ["상대 박스 안 터치", "touchesInBox"],
-    ["역습", "counterAttacks"],
-    ["코너킥", "corners"],
-    ["크로스", "crosses"],
-    ["스로인", "throwIns"],
-    ["스루패스", "throughBalls"],
-    ["총 패스", "totalPasses"],
-    ["정확한 패스", "passesAccurate"],
-    ["패스 성공률", "passAccuracy"],
-    ["롱패스 정확도", "longBallAccuracy"],
-    ["최전방 패스", "finalThirdEntries"],
-    ["기대도움(xA)", "xa"],
-    ["경합 승리", "duelsWon"],
-    ["공중볼 경합 승", "aerialDuelsWon"],
-    ["태클 성공률", "tackleSuccess"],
-    ["클리어런스", "clearances"],
-    ["인터셉트", "interceptions"],
-    ["슈팅 유발 실책", "errorsLeadingToShot"],
-    ["수비 실책", "defensiveErrors"],
-    ["선방", "saves"],
-    ["실점 차단", "goalsPrevented"],
-    ["골킥", "goalKicks"],
-    ["파울", "fouls"],
-    ["오프사이드", "offsides"],
-    ["프리킥", "freeKicks"],
-    ["경고", "yellowCards"],
-    ["퇴장", "redCards"],
-  ]
-    // xGOT/빅찬스/박스 안 터치/스루패스/롱패스 정확도/최전방 패스/xA/경합 승리/태클 성공률/
-    // 슈팅 유발 실책/실점 차단은 API-Football엔 없고, 빅5리그/에레디비지에/J1리그에 한해
-    // Flashscore(livescore.in, matchDetail.js의 fillFromFlashscoreRich)로 채운 값이다 - 거길 못
-    // 찾은 경기는 역습/공중볼 경합만 Goal.com(fillFromGoalStats)으로 대신 채운다. 값이 없으면
-    // statRow가 알아서 그 행을 생략한다.
-    .map(([label, key]) => statRow(label, m.homeTeam, m.awayTeam, statsHome, statsAway, key, colors))
-    .join("");
+  // 항목이 늘어나면서(Flashscore/Goal.com 보강분 포함 37개) 한 줄로 쭉 나열하면 뭐가 뭔지 찾기
+  // 힘들어져서(2026-12-21 "항목별로 구분해주자" 요청), SofaScore류 앱처럼 슈팅/공격/패스/경합·수비/
+  // 골키핑/기타로 소제목을 나눠 묶는다. xGOT/빅찬스/박스 안 터치/스루패스/롱패스 정확도/최전방 패스/
+  // xA/경합 승리/태클 성공률/슈팅 유발 실책/실점 차단은 빅5리그/에레디비지에/J1리그에 한해
+  // Flashscore(livescore.in, matchDetail.js의 fillFromFlashscoreRich)로 채운 값이고, 거길 못 찾은
+  // 경기는 역습/공중볼 경합만 Goal.com(fillFromGoalStats)으로 대신 채운다 - 값이 없으면 statRow가
+  // 알아서 그 행을 생략하니 그룹 제목만 떠 있는 일은 없다(그룹 전체가 비면 그룹째로 안 보임).
+  const STAT_GROUPS = [
+    [
+      "슈팅",
+      [
+        ["점유율", "possession"],
+        ["xG", "xg"],
+        ["xGOT", "xgot"],
+        ["슈팅", "shotsTotal"],
+        ["유효 슈팅", "shotsOnGoal"],
+        ["빗나간 슈팅", "shotsOffGoal"],
+        ["막힌 슈팅", "blockedShots"],
+        ["박스 안 슈팅", "shotsInsideBox"],
+        ["박스 밖 슈팅", "shotsOutsideBox"],
+        ["골대", "hitWoodwork"],
+      ],
+    ],
+    [
+      "공격",
+      [
+        ["빅찬스", "bigChances"],
+        ["상대 박스 안 터치", "touchesInBox"],
+        ["역습", "counterAttacks"],
+        ["코너킥", "corners"],
+        ["오프사이드", "offsides"],
+      ],
+    ],
+    [
+      "패스",
+      [
+        ["총 패스", "totalPasses"],
+        ["정확한 패스", "passesAccurate"],
+        ["패스 성공률", "passAccuracy"],
+        ["롱패스 정확도", "longBallAccuracy"],
+        ["최전방 패스", "finalThirdEntries"],
+        ["크로스", "crosses"],
+        ["스로인", "throwIns"],
+        ["스루패스", "throughBalls"],
+        ["기대도움(xA)", "xa"],
+      ],
+    ],
+    [
+      "경합·수비",
+      [
+        ["경합 승리", "duelsWon"],
+        ["공중볼 경합 승", "aerialDuelsWon"],
+        ["태클 성공률", "tackleSuccess"],
+        ["클리어런스", "clearances"],
+        ["인터셉트", "interceptions"],
+        ["슈팅 유발 실책", "errorsLeadingToShot"],
+        ["수비 실책", "defensiveErrors"],
+      ],
+    ],
+    ["골키핑", [["선방", "saves"], ["실점 차단", "goalsPrevented"], ["골킥", "goalKicks"]]],
+    [
+      "기타",
+      [
+        ["파울", "fouls"],
+        ["프리킥", "freeKicks"],
+        ["경고", "yellowCards"],
+        ["퇴장", "redCards"],
+      ],
+    ],
+  ];
 
-  const statsBlock = rows.trim()
-    ? `<div class="team-section"><h3 class="team-section-title">경기 스탯</h3>${rows}${renderDominance(m, statsHome, statsAway)}</div>`
+  const groupsHtml = STAT_GROUPS.map(([title, items]) => {
+    const groupRows = items.map(([label, key]) => statRow(label, m.homeTeam, m.awayTeam, statsHome, statsAway, key, colors)).join("");
+    if (!groupRows.trim()) return "";
+    return `<div class="stat-group"><h4 class="stat-group-title">${title}</h4>${groupRows}</div>`;
+  }).join("");
+
+  const statsBlock = groupsHtml.trim()
+    ? `<div class="team-section"><h3 class="team-section-title">경기 스탯</h3>${groupsHtml}${renderDominance(m, statsHome, statsAway)}</div>`
     : "";
   const analysisBlock = m.status === "FINISHED" ? renderMatchAnalysisSections(m, statsHome, statsAway) : "";
 
