@@ -2023,24 +2023,36 @@ function renderStatistics(m) {
   const rows = [
     ["점유율", "possession"],
     ["xG", "xg"],
+    ["xGOT", "xgot"],
     ["슈팅", "shotsTotal"],
     ["유효 슈팅", "shotsOnGoal"],
     ["빗나간 슈팅", "shotsOffGoal"],
     ["막힌 슈팅", "blockedShots"],
     ["박스 안 슈팅", "shotsInsideBox"],
     ["박스 밖 슈팅", "shotsOutsideBox"],
+    ["골대", "hitWoodwork"],
+    ["빅찬스", "bigChances"],
+    ["상대 박스 안 터치", "touchesInBox"],
     ["역습", "counterAttacks"],
     ["코너킥", "corners"],
     ["크로스", "crosses"],
     ["스로인", "throwIns"],
+    ["스루패스", "throughBalls"],
     ["총 패스", "totalPasses"],
     ["정확한 패스", "passesAccurate"],
     ["패스 성공률", "passAccuracy"],
+    ["롱패스 정확도", "longBallAccuracy"],
+    ["최전방 패스", "finalThirdEntries"],
+    ["기대도움(xA)", "xa"],
+    ["경합 승리", "duelsWon"],
     ["공중볼 경합 승", "aerialDuelsWon"],
+    ["태클 성공률", "tackleSuccess"],
     ["클리어런스", "clearances"],
     ["인터셉트", "interceptions"],
+    ["슈팅 유발 실책", "errorsLeadingToShot"],
     ["수비 실책", "defensiveErrors"],
     ["선방", "saves"],
+    ["실점 차단", "goalsPrevented"],
     ["골킥", "goalKicks"],
     ["파울", "fouls"],
     ["오프사이드", "offsides"],
@@ -2048,9 +2060,11 @@ function renderStatistics(m) {
     ["경고", "yellowCards"],
     ["퇴장", "redCards"],
   ]
-    // 크로스/스로인/공중볼 경합/클리어런스/인터셉트/수비 실책/역습/골킥은 API-Football엔 없고
-    // 빅5리그/에레디비지에/J1리그에 한해 Goal.com으로 보강한 값이다(matchDetail.js의
-    // fillFromGoalStats) - 값이 없으면 statRow가 알아서 그 행을 생략한다.
+    // xGOT/빅찬스/박스 안 터치/스루패스/롱패스 정확도/최전방 패스/xA/경합 승리/태클 성공률/
+    // 슈팅 유발 실책/실점 차단은 API-Football엔 없고, 빅5리그/에레디비지에/J1리그에 한해
+    // Flashscore(livescore.in, matchDetail.js의 fillFromFlashscoreRich)로 채운 값이다 - 거길 못
+    // 찾은 경기는 역습/공중볼 경합만 Goal.com(fillFromGoalStats)으로 대신 채운다. 값이 없으면
+    // statRow가 알아서 그 행을 생략한다.
     .map(([label, key]) => statRow(label, m.homeTeam, m.awayTeam, statsHome, statsAway, key, colors))
     .join("");
 

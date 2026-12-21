@@ -291,12 +291,30 @@ export async function fillFromAiscore(env, match, isLive, isFinished) {
   }
 }
 
-// 위 세 폴백(Flashscore/Scoreman/Aiscore)은 API-Football이 통계를 "아예" 안 줄 때만 쓰는 전체
-// 대체 소스지만, 이건 반대로 빅5리그/에레디비지에/J1리그에서 API-Football 통계가 이미 있는 경우에만
-// 동작하는 "보강"이다 - 크로스/스로인/공중볼 경합/클리어런스/인터셉트/수비 실책/역습처럼 API-Football
-// 자체엔 없는 항목을 Goal.com에서 추가로 채워 넣는다(2026-12-21, "통계는 이렇게 바꾸고" 요청 -
-// SofaScore 스크린샷 참고해서 실제로 재현 가능한 항목만 찾아 추가). 겹치는 지표(점유율/슈팅/카드 등)는
-// 건드리지 않는다 - goalMatchCenter.js의 buildGoalStatsSupplement 주석 참고.
+// 2026-12-21 - 사용자가 soccerway.com 경기 링크를 보여줘서 확인해보니 soccerway가 이제 Flashscore
+// (Livesport)와 같은 백엔드를 쓴다 - K3/K4에 이미 쓰던 livescore.in 통계 피드(df_st_1_)가 빅5리그/
+// 에레디비지에에서도 그대로 동작했다. 이 피드는 API-Football/Goal.com보다도 훨씬 풍부하다(xG뿐
+// 아니라 xGOT, 빅찬스, 상대 박스 안 터치, 태클/경합 성공률, 실점 차단(goals prevented)까지 있음,
+// flashscoreMatchCenter.js의 findFlashscoreMatchId 주석 참고) - K3/K4용 fillFromFlashscore와 달리
+// API-Football 통계가 이미 있어도 더 풍부한 이쪽으로 통째로 교체한다.
+const FLASHSCORE_RICH_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "DED", "J1"]);
+export async function fillFromFlashscoreRich(env, match, isLive, isFinished) {
+  if (!FLASHSCORE_RICH_CODES.has(match.competition.code) || !(isLive || isFinished)) return;
+
+  try {
+    const eventId = await findFlashscoreMatchId(env, match);
+    if (!eventId) return;
+    const statistics = await fetchFlashscoreStatistics(eventId, match);
+    if (statistics.length) match.statistics = statistics;
+  } catch (err) {
+    console.error("flashscore rich stats fetch failed:", err);
+  }
+}
+
+// 위 fillFromFlashscoreRich가 못 찾았거나 Flashscore에 없는 항목(역습/공중볼 경합처럼 Goal.com에만
+// 있는 값)만 채우는 보강용이다 - 이미 값이 있는 키는 덮어쓰지 않는다(2026-12-21, "통계는 이렇게
+// 바꾸고" 요청 - SofaScore 스크린샷 참고해서 실제로 재현 가능한 항목만 찾아 추가). 겹치는 지표
+// (점유율/슈팅/카드 등)는 건드리지 않는다 - goalMatchCenter.js의 buildGoalStatsSupplement 주석 참고.
 export async function fillFromGoalStats(env, match, isLive, isFinished) {
   if (!GOAL_CODES.has(match.competition.code) || match.statistics.length < 2 || !(isLive || isFinished)) return;
 
@@ -308,7 +326,10 @@ export async function fillFromGoalStats(env, match, isLive, isFinished) {
     const supplement = buildGoalStatsSupplement(match, goalMatch);
     if (!supplement) return;
     match.statistics.forEach((entry) => {
-      Object.assign(entry.stats, supplement[entry.teamId] || {});
+      const supp = supplement[entry.teamId] || {};
+      for (const [k, v] of Object.entries(supp)) {
+        if (entry.stats[k] === undefined) entry.stats[k] = v;
+      }
     });
   } catch (err) {
     console.error("goal.com stats supplement fetch failed:", err);
@@ -508,7 +529,9 @@ export async function buildMatchDetail(env, id) {
   await fillFromAiscore(env, match, isLive, isFinished);
   // MLS도 API-Football이 라인업을 안 주므로 mlssoccer.com 자체 매치센터로 채운다.
   await fillFromMls(env, match, isLive, isFinished);
-  // 빅5리그/에레디비지에/J1리그는 API-Football 통계가 이미 있어도 Goal.com으로 항목을 추가 보강한다.
+  // 빅5리그/에레디비지에/J1리그는 API-Football 통계가 이미 있어도 더 풍부한 Flashscore(livescore.in)
+  // 통계로 통째로 교체하고, Flashscore가 못 찾은 경기만 Goal.com으로 항목을 추가 보강한다.
+  await fillFromFlashscoreRich(env, match, isLive, isFinished);
   await fillFromGoalStats(env, match, isLive, isFinished);
 
   // 목록(routes/matches.js)에서만 붙이고 여기선 빠뜨려서, 목록에서 받은 캐시로 먼저 그린 상세 화면엔

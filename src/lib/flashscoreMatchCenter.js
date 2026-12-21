@@ -33,10 +33,51 @@ const FLASHSCORE_SCHEDULE_FEED = {
   K4: "t_1_106_vyT5uJOH_9_ko_1",
 };
 
+// 2026-12-21 - soccerway.com이 이제 Flashscore(Livesport)와 같은 백엔드를 쓴다는 걸 확인했다
+// (사용자가 soccerway 경기 URL의 mid= 값을 df_st_1 피드에 그대로 넣어보니 동작함). "f_1_0_9_ko_1"는
+// 오늘 경기가 있는 전 세계 모든 대회를 한 번에 담은 전역 일정 피드라, K3/K4처럼 대회마다 수동으로
+// devtools에서 ID를 캡처하지 않아도 빅5리그/에레디비지에 등 어떤 대회든 그 대회에 경기가 있는 날
+// 자동으로 ZB/ZEE(대회 ID)를 찾아 쓸 수 있다. 대회명(ZA, 한글)은 "라리가"/"라리가2", "세리에 A"/
+// "세리에 B", 여자부 리그 등으로 오매칭 위험이 있어서, 대신 ZL(대회 URL 슬러그, 예:
+// "/kr/soccer/england/premier-league/")로 매칭한다 - 훨씬 안전한 식별자다.
+const COMPETITION_SLUG = {
+  PL: "/kr/soccer/england/premier-league/",
+  PD: "/kr/soccer/spain/laliga/",
+  BL1: "/kr/soccer/germany/bundesliga/",
+  SA: "/kr/soccer/italy/serie-a/",
+  DED: "/kr/soccer/netherlands/eredivisie/",
+  FL1: "/kr/soccer/france/ligue-1/",
+  J1: "/kr/soccer/japan/j1-league/",
+};
+const COMPETITION_ID_CACHE_TTL_SECONDS = 24 * 60 * 60; // 시즌 내내 거의 고정값이라 하루 캐시로 충분
+
 async function fetchFlashscoreFeed(feedName) {
   const res = await fetch(`https://global.flashscore.ninja/${PROJECT_ID}/x/feed/${feedName}`, { headers: HEADERS });
   if (!res.ok) throw new Error(`flashscore ${feedName} ${res.status}`);
   return res.text();
+}
+
+// 오늘 그 대회 경기가 하나도 없으면 전역 피드 자체에 대회 헤더가 안 실려서 못 찾는다 - 그런 날은
+// 어차피 조회할 경기도 없으니 문제없다.
+async function resolveCompetitionIds(env, competitionCode) {
+  const slug = COMPETITION_SLUG[competitionCode];
+  if (!slug) return null;
+
+  const cacheKey = `flashscorecompid:${competitionCode}`;
+  const cached = await getJSON(env, cacheKey);
+  if (cached) return cached;
+
+  try {
+    const records = parseFeedRecords(await fetchFlashscoreFeed("f_1_0_9_ko_1"));
+    const header = records.find((r) => r.ZL === slug);
+    if (!header) return null;
+    const ids = { zb: header.ZB, zee: header.ZEE };
+    await putJSON(env, cacheKey, ids, { expirationTtl: COMPETITION_ID_CACHE_TTL_SECONDS });
+    return ids;
+  } catch (err) {
+    console.error("flashscore global schedule fetch failed:", err);
+    return null;
+  }
 }
 
 // "~"로 레코드를 끊고, 레코드 안은 "¬"로 필드를 끊고, 필드는 "키÷값"이다. 가장 앞의 "÷"만 기준으로
@@ -63,8 +104,12 @@ function namesOverlap(a, b) {
 }
 
 export async function findFlashscoreMatchId(env, match) {
-  const feedName = FLASHSCORE_SCHEDULE_FEED[match.competition.code];
-  if (!feedName) return null;
+  let feedName = FLASHSCORE_SCHEDULE_FEED[match.competition.code];
+  if (!feedName) {
+    const ids = await resolveCompetitionIds(env, match.competition.code);
+    if (!ids) return null;
+    feedName = `t_1_${ids.zb}_${ids.zee}_9_ko_1`;
+  }
 
   const refs = (await getJSON(env, KV_KEYS.flashscoreGameRefs)) || {};
   if (refs[match.id]) return refs[match.id];
@@ -90,14 +135,53 @@ export async function findFlashscoreMatchId(env, match) {
   }
 }
 
-// 라벨 문자열 -> {stats 필드, 값 변환}. 우리 통계 화면 기존 항목과 바로 연결되는 것만 켠다(오프사이드/
-// 프리킥/스로우인/빗나간 슛은 화면에 항목 자체가 없어 보류 - 화면에 새 줄을 추가하면 그때 같이 켠다).
+// "84% (402/483)"처럼 퍼센트+분수가 같이 오는 라벨(패스) - 한 라벨에서 세 항목(성공률/성공/시도)을
+// 한 번에 뽑는다. 못 읽으면 빈 객체(해당 경기엔 그 줄 자체를 안 그린다).
+function parsePassField(raw) {
+  const m = /^(\d+%)\s*\((\d+)\/(\d+)\)$/.exec(raw || "");
+  if (!m) return {};
+  return { passAccuracy: m[1], passesAccurate: Number(m[2]), totalPasses: Number(m[3]) };
+}
+
+// 라벨 문자열 -> {stats 필드, 값 변환}. K3/K4(scoreman123/livescore.in 공용 feed)뿐 아니라 2026-12-21
+// 부터 빅5리그/에레디비지에(findFlashscoreMatchId의 전역 피드 폴백)에서도 같은 함수를 쓴다 - 라벨이
+// 없는 경기는 그냥 건너뛰어서 K3/K4처럼 일부 항목만 오는 경우도 안전하다. "퍼센트(성공/시도)" 형태로
+// 오는 롱패스/최전방 패스/크로스/태클은 분수를 안 쪼개고 문자열 그대로 보여준다(새로 생긴 값이라
+// 기존 화면 로직이 숫자만 가정하는 곳이 없음 - statRow가 parseFloat로 앞자리 %만 읽어 막대를 그린다).
 const LABEL_MAP = {
+  "기대득점 (xG)": { key: "xg", format: Number },
+  "유효슛 기대득점 (xGOT)": { key: "xgot", format: Number },
   볼점유율: { key: "possession", format: (v) => v }, // 이미 "49%" 형태 문자열로 옴
-  "슈팅 합계": { key: "shotsTotal", format: (v) => Number(v) },
-  유효슈팅: { key: "shotsOnGoal", format: (v) => Number(v) },
-  코너킥: { key: "corners", format: (v) => Number(v) },
-  반칙: { key: "fouls", format: (v) => Number(v) },
+  "슈팅 합계": { key: "shotsTotal", format: Number },
+  유효슈팅: { key: "shotsOnGoal", format: Number },
+  빅찬스: { key: "bigChances", format: Number },
+  코너킥: { key: "corners", format: Number },
+  패스: { multi: parsePassField },
+  경고: { key: "yellowCards", format: Number },
+  "빗나간 슛": { key: "shotsOffGoal", format: Number },
+  "차단된 슛": { key: "blockedShots", format: Number },
+  "박스 안 슈팅": { key: "shotsInsideBox", format: Number },
+  "박스 밖 슈팅": { key: "shotsOutsideBox", format: Number },
+  골대: { key: "hitWoodwork", format: Number },
+  "상대 박스 안 터치": { key: "touchesInBox", format: Number },
+  "정확한 스루패스": { key: "throughBalls", format: Number },
+  오프사이드: { key: "offsides", format: Number },
+  프리킥: { key: "freeKicks", format: Number },
+  롱패스: { key: "longBallAccuracy", format: (v) => v },
+  "최전방으로 패스": { key: "finalThirdEntries", format: (v) => v },
+  크로스: { key: "crosses", format: (v) => v },
+  "기대도움 (xA)": { key: "xa", format: Number },
+  스로우인: { key: "throwIns", format: Number },
+  반칙: { key: "fouls", format: Number },
+  태클: { key: "tackleSuccess", format: (v) => v },
+  "경합 승리": { key: "duelsWon", format: Number },
+  클리어링: { key: "clearances", format: Number },
+  가로채기: { key: "interceptions", format: Number },
+  "슈팅으로 연결된 실책": { key: "errorsLeadingToShot", format: Number },
+  "실점으로 연결된 실책": { key: "defensiveErrors", format: Number },
+  "골키퍼 선방": { key: "saves", format: Number },
+  "실점 차단": { key: "goalsPrevented", format: Number },
+  골킥: { key: "goalKicks", format: Number },
 };
 
 export async function fetchFlashscoreStatistics(eventId, match) {
@@ -118,8 +202,13 @@ export async function fetchFlashscoreStatistics(eventId, match) {
     }
     if (!inFullMatchSection || r.SG === undefined || r.SH === undefined || r.SI === undefined) continue;
     const mapping = LABEL_MAP[r.SG];
-    if (!mapping || seen.has(mapping.key)) continue;
-    seen.add(mapping.key);
+    if (!mapping || seen.has(r.SG)) continue;
+    seen.add(r.SG);
+    if (mapping.multi) {
+      Object.assign(homeStats, mapping.multi(r.SH));
+      Object.assign(awayStats, mapping.multi(r.SI));
+      continue;
+    }
     homeStats[mapping.key] = mapping.format(r.SH);
     awayStats[mapping.key] = mapping.format(r.SI);
   }
