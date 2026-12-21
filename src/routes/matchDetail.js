@@ -39,6 +39,7 @@ import {
 import { findAiscoreMatchId, fetchAiscoreStatistics } from "../lib/aiscoreMatchCenter.js";
 import { findScoremanMatchId, fetchScoremanStatistics } from "../lib/scoremanMatchCenter.js";
 import { findFlashscoreMatchId, fetchFlashscoreStatistics } from "../lib/flashscoreMatchCenter.js";
+import { fetchGoalLiveScores, findGoalMatchId, fetchGoalMatchStats, buildGoalStatsSupplement, GOAL_CODES } from "../lib/goalMatchCenter.js";
 import { buildLineupPrediction, buildPlayerPool, matchAbilityRating } from "../lib/lineupPrediction.js";
 
 const LIVE_STATUSES = new Set(["IN_PLAY", "PAUSED"]);
@@ -290,6 +291,30 @@ export async function fillFromAiscore(env, match, isLive, isFinished) {
   }
 }
 
+// 위 세 폴백(Flashscore/Scoreman/Aiscore)은 API-Football이 통계를 "아예" 안 줄 때만 쓰는 전체
+// 대체 소스지만, 이건 반대로 빅5리그/에레디비지에/J1리그에서 API-Football 통계가 이미 있는 경우에만
+// 동작하는 "보강"이다 - 크로스/스로인/공중볼 경합/클리어런스/인터셉트/수비 실책/역습처럼 API-Football
+// 자체엔 없는 항목을 Goal.com에서 추가로 채워 넣는다(2026-12-21, "통계는 이렇게 바꾸고" 요청 -
+// SofaScore 스크린샷 참고해서 실제로 재현 가능한 항목만 찾아 추가). 겹치는 지표(점유율/슈팅/카드 등)는
+// 건드리지 않는다 - goalMatchCenter.js의 buildGoalStatsSupplement 주석 참고.
+export async function fillFromGoalStats(env, match, isLive, isFinished) {
+  if (!GOAL_CODES.has(match.competition.code) || match.statistics.length < 2 || !(isLive || isFinished)) return;
+
+  try {
+    const groups = await fetchGoalLiveScores();
+    const goalMatchId = findGoalMatchId(groups, match);
+    if (!goalMatchId) return;
+    const goalMatch = await fetchGoalMatchStats(goalMatchId);
+    const supplement = buildGoalStatsSupplement(match, goalMatch);
+    if (!supplement) return;
+    match.statistics.forEach((entry) => {
+      Object.assign(entry.stats, supplement[entry.teamId] || {});
+    });
+  } catch (err) {
+    console.error("goal.com stats supplement fetch failed:", err);
+  }
+}
+
 // handleMatchDetail(사용자 클릭 시점)과 captureK3K4Stats.js(라이브 중 사전 캐싱 크론) 둘 다 쓰는
 // 핵심 조회 로직 - API-Football 원본 + 각종 폴백 소스를 다 채우고 캐시에 저장까지 한다. 못 찾으면 null.
 export async function buildMatchDetail(env, id) {
@@ -483,6 +508,8 @@ export async function buildMatchDetail(env, id) {
   await fillFromAiscore(env, match, isLive, isFinished);
   // MLS도 API-Football이 라인업을 안 주므로 mlssoccer.com 자체 매치센터로 채운다.
   await fillFromMls(env, match, isLive, isFinished);
+  // 빅5리그/에레디비지에/J1리그는 API-Football 통계가 이미 있어도 Goal.com으로 항목을 추가 보강한다.
+  await fillFromGoalStats(env, match, isLive, isFinished);
 
   // 목록(routes/matches.js)에서만 붙이고 여기선 빠뜨려서, 목록에서 받은 캐시로 먼저 그린 상세 화면엔
   // 중계/티켓 버튼이 보였다가 이 상세 응답으로 다시 그려지는 순간 사라지는 버그가 있었다 - 목록과

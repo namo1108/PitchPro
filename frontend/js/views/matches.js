@@ -2017,24 +2017,35 @@ function renderStatistics(m) {
 
   const rows = [
     ["점유율", "possession"],
+    ["xG", "xg"],
     ["슈팅", "shotsTotal"],
     ["유효 슈팅", "shotsOnGoal"],
     ["빗나간 슈팅", "shotsOffGoal"],
     ["막힌 슈팅", "blockedShots"],
     ["박스 안 슈팅", "shotsInsideBox"],
     ["박스 밖 슈팅", "shotsOutsideBox"],
-    ["선방", "saves"],
+    ["역습", "counterAttacks"],
     ["코너킥", "corners"],
+    ["크로스", "crosses"],
+    ["스로인", "throwIns"],
+    ["총 패스", "totalPasses"],
+    ["정확한 패스", "passesAccurate"],
+    ["패스 성공률", "passAccuracy"],
+    ["공중볼 경합 승", "aerialDuelsWon"],
+    ["클리어런스", "clearances"],
+    ["인터셉트", "interceptions"],
+    ["수비 실책", "defensiveErrors"],
+    ["선방", "saves"],
+    ["골킥", "goalKicks"],
     ["파울", "fouls"],
     ["오프사이드", "offsides"],
     ["프리킥", "freeKicks"],
     ["경고", "yellowCards"],
     ["퇴장", "redCards"],
-    ["총 패스", "totalPasses"],
-    ["정확한 패스", "passesAccurate"],
-    ["패스 성공률", "passAccuracy"],
-    ["xG", "xg"],
   ]
+    // 크로스/스로인/공중볼 경합/클리어런스/인터셉트/수비 실책/역습/골킥은 API-Football엔 없고
+    // 빅5리그/에레디비지에/J1리그에 한해 Goal.com으로 보강한 값이다(matchDetail.js의
+    // fillFromGoalStats) - 값이 없으면 statRow가 알아서 그 행을 생략한다.
     .map(([label, key]) => statRow(label, m.homeTeam, m.awayTeam, statsHome, statsAway, key, colors))
     .join("");
 

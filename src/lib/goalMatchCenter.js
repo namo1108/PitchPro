@@ -61,3 +61,52 @@ export async function hasGoalLineups(eventId) {
   if (!lineups?.confirmed) return false;
   return (lineups.teamA?.lineup?.length || 0) > 0 || (lineups.teamB?.lineup?.length || 0) > 0;
 }
+
+// 빅5리그/에레디비지에/J1리그 - kleague.com이 K리그 전용인 것처럼, 라인업 경쟁(notifyLineups.js)과
+// 통계 보강(matchDetail.js의 fillFromGoalStats) 둘 다 이 대회 범위에서만 Goal.com을 쓴다.
+export const GOAL_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "DED", "J1"]);
+
+// 라인업 서브페이지(/lineups/)와 달리 기본 매치 페이지엔 통계/이벤트/심판/구장까지 한 번에 들어있다
+// (2026-12-21 확인 - slug는 라인업 페이지와 마찬가지로 아무 값이나 돼서 "x"를 그대로 쓴다).
+export async function fetchGoalMatchStats(eventId) {
+  const json = await fetchGoalPage(`https://www.goal.com/en/match/x/${eventId}`);
+  return json.props?.pageProps?.content?.match || null;
+}
+
+// API-Football의 /fixtures/statistics엔 아예 없는 항목(크로스/스로인/공중볼 경합/클리어런스/
+// 인터셉트/수비 실책/역습)이 Goal.com엔 있다(2026-12-21 확인, 사용자가 SofaScore 스크린샷 보여주며
+// "통계는 이렇게 바꾸고" 요청 - 거기 나온 항목 중 실제로 어느 소스에도 있는 걸 찾은 결과). 점유율/
+// 슈팅/코너/파울/패스/카드/xG처럼 API-Football에 이미 있는 항목은 그 값을 그대로 쓰고 겹치게 하지
+// 않는다 - 같은 지표를 두 소스가 다르게 집계해서 화면 숫자가 왔다갔다 하는 걸 막기 위함.
+// AIR_CHALLENGES_LOST는 AIR_CHALLENGES_WON의 반대편 숫자라 같은 정보라서 뺐다(행 하나로 충분).
+const GOAL_STAT_KEY_MAP = {
+  CROSS_TOTAL: "crosses",
+  THROW_IN: "throwIns",
+  AIR_CHALLENGES_WON: "aerialDuelsWon",
+  CLEARANCE_TOTAL: "clearances",
+  INTERCEPTION_TOTAL: "interceptions",
+  DEFENSIVE_ERROR: "defensiveErrors",
+  COUNTER_ATTACK: "counterAttacks",
+  GOAL_KICK: "goalKicks",
+};
+
+// goalMatch.stats는 { summary:[...], attacking:[...], passing:[...], duels:[...], defence:[...],
+// discipline:[...] } 카테고리별 배열이라 한 번에 평평하게 모은다. teamA는 항상 홈팀이다(findGoalMatchId가
+// teamA=홈/teamB=원정으로 이미 맞춰서 찾으므로 여기서 다시 대조할 필요가 없다).
+export function buildGoalStatsSupplement(match, goalMatch) {
+  if (!goalMatch?.stats) return null;
+  const home = {};
+  const away = {};
+  let found = false;
+  for (const entries of Object.values(goalMatch.stats)) {
+    for (const entry of entries || []) {
+      const key = GOAL_STAT_KEY_MAP[entry.type];
+      if (!key) continue;
+      home[key] = entry.teamA;
+      away[key] = entry.teamB;
+      found = true;
+    }
+  }
+  if (!found) return null;
+  return { [match.homeTeam.id]: home, [match.awayTeam.id]: away };
+}

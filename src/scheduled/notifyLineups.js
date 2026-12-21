@@ -3,7 +3,7 @@ import { KV_KEYS, NATIONAL_TEAM_COMPETITION_CODES } from "../lib/config.js";
 import * as apiFootball from "../sources/apiFootball.js";
 import { loadSubscriptions, filterInterested, sendToSubscriber } from "../lib/subscriptions.js";
 import { findKLeagueGameRef, fetchKLeagueMatchPageHtml, parseKLeagueLineups } from "../lib/kleagueMatchCenter.js";
-import { fetchGoalLiveScores, findGoalMatchId, hasGoalLineups } from "../lib/goalMatchCenter.js";
+import { fetchGoalLiveScores, findGoalMatchId, hasGoalLineups, GOAL_CODES } from "../lib/goalMatchCenter.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -43,7 +43,8 @@ const NOTIFIED_KEY_PREFIX = "lineupnotified:";
 // 대신한다(2026-12-20 - "프리미어리그, 분데스리가... J리그는 안 되냐" 사용자 요청). SofaScore/WhoScored와
 // 달리 Goal.com은 봇 차단이 없어 바로 붙일 수 있었다 - 실제로 API-Football보다 빠른지는 아직 실전
 // 검증 전이라, kleague.com과 같은 "경쟁시켜서 먼저 뜨는 쪽 사용" 패턴을 그대로 따른다.
-const GOAL_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "DED", "J1"]);
+// GOAL_CODES는 goalMatchCenter.js에 있다 - matchDetail.js의 통계 보강(fillFromGoalStats)도 같은
+// 범위를 써서 한 곳에서만 관리한다.
 
 export async function notifyLineups(env) {
   const matchesBlob = await getJSON(env, KV_KEYS.matches);
