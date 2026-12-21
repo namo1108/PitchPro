@@ -2934,6 +2934,7 @@ table.standings-table {
   color: var(--text-primary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  text-align: center;
   margin: 0 0 10px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
