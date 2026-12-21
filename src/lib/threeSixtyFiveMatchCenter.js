@@ -30,8 +30,21 @@ function namesOverlap(a, b) {
   return na.includes(nb) || nb.includes(na);
 }
 
+// startDate=endDate=같은 날짜로 주면(하루만) 경기가 실제로 그 날짜(UTC 기준) 안에 있어도 빠지는
+// 경우가 실측으로 확인됐다(Arsenal vs Man Utd, 킥오프 2026-12-20T16:30Z인데 startDate=endDate=
+// "2026-12-20" 단일 조회엔 아예 안 잡히고, startDate=2026-12-20&endDate=2026-12-21로 하루 더
+// 넓혀야 잡힘 - 아마 내부적으로 한국 시간대(이 경기 기준 2026-12-21 01:30 KST) 등 다른 기준으로
+// 날짜를 나누는 듯). 그래서 항상 다음날까지 하루 여유를 둬서 조회한다.
+function addOneDay(dateISO) {
+  const d = new Date(`${dateISO}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function fetchGlobalGames(dateISO) {
-  const url = `${BASE}/games/allscores/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=98&sports=1&startDate=${dateISO}&endDate=${dateISO}`;
+  // timezoneName=UTC로 주면(IANA 표준명이 아니라서인 듯) 날짜 범위를 줘도 하루치만 돌아온다 -
+  // 실측으로 확인된 "Asia/Seoul"을 그대로 쓴다(어차피 한국 사용자 대상 앱).
+  const url = `${BASE}/games/allscores/?appTypeId=5&langId=1&timezoneName=Asia/Seoul&userCountryId=98&sports=1&startDate=${dateISO}&endDate=${addOneDay(dateISO)}`;
   const json = await fetchJson(url);
   return json.games || [];
 }
