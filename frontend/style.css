@@ -2940,8 +2940,19 @@ table.standings-table {
   border-bottom: 1px solid var(--border);
 }
 
+.shot-map-desc {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 0 0 8px;
+}
+
+.shot-map-desc b {
+  color: var(--text-primary);
+}
+
 .shot-map-svg {
-  margin-top: 10px;
+  margin-top: 4px;
 }
 
 .shot-dot-ring {

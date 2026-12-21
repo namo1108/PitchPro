@@ -2031,7 +2031,10 @@ function shotDotSvg(s, colors, m) {
   const isHome = s.teamId === m.homeTeam.id;
   const side = isHome ? "home" : "away";
   const style = SHOT_OUTCOME_STYLE[s.outcome] || SHOT_OUTCOME_STYLE.other;
-  const x = (s.x * 1.05).toFixed(1);
+  // 백엔드가 내려주는 x는 "홈=100쪽/원정=0쪽"인데, 앱 다른 곳(경기예측 탭 lp2 피치)은 전부
+  // "홈=왼쪽/원정=오른쪽" 배치라 그대로 쓰면 위아래 탭끼리 좌우가 뒤집혀 보인다 - 전체를 한 번
+  // 뒤집어서(105-x) 통일한다.
+  const x = (105 - s.x * 1.05).toFixed(1);
   const y = (s.y * 0.68).toFixed(1);
   const who = s.playerName || (isHome ? m.homeTeam.name : m.awayTeam.name);
   const title = `${who} ${s.minute || ""} · ${style.label} · xG ${s.xg.toFixed(2)}`;
@@ -2047,6 +2050,8 @@ function shotDotSvg(s, colors, m) {
 function renderShotMap(m) {
   if (!m.shotMap || !m.shotMap.length) return "";
   const colors = dominanceTeamColors(m);
+  const homeName = m.homeTeam.shortName || m.homeTeam.name;
+  const awayName = m.awayTeam.shortName || m.awayTeam.name;
   const dots = m.shotMap.map((s) => shotDotSvg(s, colors, m)).join("");
   const legend = Object.entries(SHOT_OUTCOME_STYLE)
     .filter(([key]) => key !== "other")
@@ -2056,6 +2061,11 @@ function renderShotMap(m) {
   return `
     <div class="team-section shot-map-section">
       <h3 class="team-section-title">슈팅맵</h3>
+      <p class="shot-map-desc">두 팀이 실제로 슈팅한 위치를 피치에 모아서 표시해요. <b>테두리 색</b>은 팀(아래 선수단 이름 참고), <b>안쪽 색</b>은 슈팅 결과(아래 범례)예요.</p>
+      <div class="lp2-pitch-tags">
+        <span class="lp2-pitch-tag home">${crestImg(m.homeTeam, "team-crest")}${escapeHtml(homeName)}</span>
+        <span class="lp2-pitch-tag away">${escapeHtml(awayName)}${crestImg(m.awayTeam, "team-crest")}</span>
+      </div>
       <svg viewBox="0 0 105 68" class="lp2-pitch-svg shot-map-svg" preserveAspectRatio="xMidYMid meet">
         ${lp2PitchLinesSvg()}
         ${dots}
