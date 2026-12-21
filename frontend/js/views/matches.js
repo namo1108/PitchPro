@@ -2009,10 +2009,15 @@ function matchSummaryText(m) {
   return [resultLine, dominanceLine, shotsLine].filter(Boolean).join(" ");
 }
 
+// "통계"와 "분석"은 원래 따로 있던 탭이었는데(2026-11-24 "경기 분석 탭 하나 만들고" 요청으로 분석
+// 탭이 생김), 둘 다 결국 같은 m.statistics 데이터를 보는 화면이라 renderDominance(매치 도미넌스
+// 지수/그래프)가 양쪽 탭에 똑같이 중복으로 떠 있었다 - 사용자 요청(2026-12-21 "분석이랑 통계랑
+// 합치자")으로 한 탭에 합친다. 막대 스탯 다음에 경기 종료 후에만 의미 있는 서술형 분석(전술 운영/
+// 전후반 흐름/경기 흐름 타임라인)을 이어 붙이고, renderDominance는 한 번만 호출한다.
 function renderStatistics(m) {
-  if (!m.statistics || m.statistics.length < 2) return "";
-  const statsHome = m.statistics.find((s) => s.teamId === m.homeTeam.id)?.stats || {};
-  const statsAway = m.statistics.find((s) => s.teamId === m.awayTeam.id)?.stats || {};
+  const hasStats = m.statistics && m.statistics.length >= 2;
+  const statsHome = hasStats ? m.statistics.find((s) => s.teamId === m.homeTeam.id)?.stats || {} : {};
+  const statsAway = hasStats ? m.statistics.find((s) => s.teamId === m.awayTeam.id)?.stats || {} : {};
   const colors = dominanceTeamColors(m);
 
   const rows = [
@@ -2049,12 +2054,17 @@ function renderStatistics(m) {
     .map(([label, key]) => statRow(label, m.homeTeam, m.awayTeam, statsHome, statsAway, key, colors))
     .join("");
 
-  if (!rows.trim()) return "";
-  return `<div class="team-section"><h3 class="team-section-title">경기 스탯</h3>${rows}${renderDominance(m, statsHome, statsAway)}</div>`;
+  const statsBlock = rows.trim()
+    ? `<div class="team-section"><h3 class="team-section-title">경기 스탯</h3>${rows}${renderDominance(m, statsHome, statsAway)}</div>`
+    : "";
+  const analysisBlock = m.status === "FINISHED" ? renderMatchAnalysisSections(m, statsHome, statsAway) : "";
+
+  const combined = statsBlock + analysisBlock;
+  return combined.trim() ? combined : "";
 }
 
-// ---------- 경기 분석 탭 (2026-11-24 요청 - "경기 분석 탭 하나 만들고 전체적으로 꼼꼼하고
-// 상세하게 분석해줘") ----------
+// ---------- 경기 분석 섹션 (2026-11-24 요청 - "경기 분석 탭 하나 만들고 전체적으로 꼼꼼하고
+// 상세하게 분석해줘", 2026-12-21 "분석이랑 통계랑 합치자" 요청으로 통계 탭 안으로 흡수됨) ----------
 // 여기 있는 모든 문장은 이미 실제로 받아온 값(통계/골·카드·교체 이벤트 분/전후반 스코어/포메이션/
 // 선수 평점)을 그대로 서술로 바꾼 것뿐이다 - API-Football이 안 주는 압박강도·점유 구역 등은
 // renderStatistics 위쪽 주석(STAT_KEY_MAP)에 이미 적어뒀듯 재현 불가라 지어내지 않는다. 특히
@@ -2449,11 +2459,8 @@ function initLineupPredictionSim(container, m) {
   renderResult();
 }
 
-function renderMatchAnalysis(m) {
-  if (m.status !== "FINISHED") {
-    return '<div class="empty-state">경기가 끝난 뒤에 상세 분석을 볼 수 있어요.</div>';
-  }
-
+// statsHome/statsAway는 호출부(renderStatistics)가 이미 계산해둔 걸 그대로 받는다 - 중복 조회 방지.
+function renderMatchAnalysisSections(m, statsHome, statsAway) {
   const homeName = m.homeTeam.shortName || m.homeTeam.name;
   const awayName = m.awayTeam.shortName || m.awayTeam.name;
   const sections = [];
@@ -2494,19 +2501,19 @@ function renderMatchAnalysis(m) {
     `);
   }
 
-  // 3) 경기 지배력 - 항목별 비교 문장 + 기존 "매치 도미넌스" 종합 지수/시간대 그래프(renderDominance)
-  // 를 그대로 재사용한다(중복 구현 안 함).
-  if (m.statistics && m.statistics.length >= 2) {
-    const statsHome = m.statistics.find((s) => s.teamId === m.homeTeam.id)?.stats || {};
-    const statsAway = m.statistics.find((s) => s.teamId === m.awayTeam.id)?.stats || {};
+  // 3) 경기 지배력 - 항목별 비교 문장만 서술한다. "매치 도미넌스" 종합 지수/시간대 그래프
+  // (renderDominance)는 바로 위 통계 막대 블록에서 이미 한 번 보여줬으니 여기서 또 그리지 않는다
+  // (2026-12-21 "분석이랑 통계랑 합치자" 요청 전까진 서로 다른 탭이라 중복이 안 보였다).
+  if (Object.keys(statsHome).length || Object.keys(statsAway).length) {
     const narrative = statComparisonNarrative(statsHome, statsAway, homeName, awayName);
-    sections.push(`
-      <div class="team-section">
-        <h3 class="team-section-title">📊 경기 지배력</h3>
-        ${narrative.map((l) => `<p class="match-analysis-text">${l}</p>`).join("")}
-        ${renderDominance(m, statsHome, statsAway)}
-      </div>
-    `);
+    if (narrative.length) {
+      sections.push(`
+        <div class="team-section">
+          <h3 class="team-section-title">📊 경기 지배력</h3>
+          ${narrative.map((l) => `<p class="match-analysis-text">${l}</p>`).join("")}
+        </div>
+      `);
+    }
   }
 
   // 4) 경기 흐름 타임라인
@@ -2515,7 +2522,6 @@ function renderMatchAnalysis(m) {
     sections.push(`<div class="team-section"><h3 class="team-section-title">📈 경기 흐름</h3>${timelineHtml}</div>`);
   }
 
-  if (!sections.length) return '<div class="empty-state">분석할 데이터가 없습니다.</div>';
   return sections.join("");
 }
 
@@ -3096,7 +3102,6 @@ function renderMatchDetail(m) {
       <button class="team-tab-btn" data-detail-tab="lineup">라인업</button>
       <button class="team-tab-btn" data-detail-tab="prediction">경기예측</button>
       <button class="team-tab-btn" data-detail-tab="stats">통계</button>
-      <button class="team-tab-btn" data-detail-tab="analysis">분석</button>
       <button class="team-tab-btn" data-detail-tab="h2h">상대전적</button>
       <button class="team-tab-btn" data-detail-tab="standings">순위</button>
     </div>
@@ -3106,7 +3111,6 @@ function renderMatchDetail(m) {
       <div class="detail-tab-panel" data-detail-panel="lineup" style="display: none;">${safeRender(() => renderLineups(m), '<div class="empty-state">라인업 정보를 표시할 수 없습니다.</div>')}</div>
       <div class="detail-tab-panel" data-detail-panel="prediction" style="display: none;">${safeRender(() => renderLineupPrediction(m), '<div class="empty-state">예측 정보를 표시할 수 없습니다.</div>')}</div>
       <div class="detail-tab-panel" data-detail-panel="stats" style="display: none;">${safeRender(() => renderStatistics(m), "") || '<div class="empty-state">스탯 정보가 없습니다.</div>'}</div>
-      <div class="detail-tab-panel" data-detail-panel="analysis" style="display: none;">${safeRender(() => renderMatchAnalysis(m), '<div class="empty-state">분석 정보를 표시할 수 없습니다.</div>')}</div>
       <div class="detail-tab-panel" data-detail-panel="h2h" style="display: none;">
         <div class="team-section" id="h2h-section">
           <div class="loading">상대전적 불러오는 중...</div>
