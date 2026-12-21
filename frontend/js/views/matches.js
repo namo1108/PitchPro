@@ -2014,6 +2014,58 @@ function matchSummaryText(m) {
 // 지수/그래프)가 양쪽 탭에 똑같이 중복으로 떠 있었다 - 사용자 요청(2026-12-21 "분석이랑 통계랑
 // 합치자")으로 한 탭에 합친다. 막대 스탯 다음에 경기 종료 후에만 의미 있는 서술형 분석(전술 운영/
 // 전후반 흐름/경기 흐름 타임라인)을 이어 붙이고, renderDominance는 한 번만 호출한다.
+// 슈팅맵 - 365scores.com 경기 상세의 chartEvents.events(2026-12-21 발견, matchDetail.js의
+// fillFromShotMap)가 유일하게 주는 실제 피치 좌표 데이터다. x는 "공격 방향 기준" 0~100을 백엔드에서
+// 이미 홈/원정 각자 다른 골대 쪽으로 보이게(원정은 100-side) 변환해서 내려주므로 여기선 그대로
+// lp2 피치 좌표계(0~105 길이 x 0~68 폭, lp2PitchLinesSvg 재사용)로 스케일만 맞춘다.
+const SHOT_OUTCOME_STYLE = {
+  goal: { radius: 2.6, cls: "goal", label: "골" },
+  saved: { radius: 1.8, cls: "saved", label: "선방" },
+  blocked: { radius: 1.6, cls: "blocked", label: "막힘" },
+  post: { radius: 1.8, cls: "post", label: "골대" },
+  miss: { radius: 1.6, cls: "miss", label: "빗나감" },
+  other: { radius: 1.6, cls: "miss", label: "빗나감" },
+};
+
+function shotDotSvg(s, colors, m) {
+  const isHome = s.teamId === m.homeTeam.id;
+  const side = isHome ? "home" : "away";
+  const style = SHOT_OUTCOME_STYLE[s.outcome] || SHOT_OUTCOME_STYLE.other;
+  const x = (s.x * 1.05).toFixed(1);
+  const y = (s.y * 0.68).toFixed(1);
+  const who = s.playerName || (isHome ? m.homeTeam.name : m.awayTeam.name);
+  const title = `${who} ${s.minute || ""} · ${style.label} · xG ${s.xg.toFixed(2)}`;
+  return `
+    <g class="shot-dot-g ${style.cls}" transform="translate(${x} ${y})">
+      <circle class="shot-dot-ring" data-team="${side}" r="${(style.radius + 0.9).toFixed(1)}" fill="none" stroke="${colors[side]}" />
+      <circle class="shot-dot" r="${style.radius}" />
+      <title>${escapeHtml(title)}</title>
+    </g>
+  `;
+}
+
+function renderShotMap(m) {
+  if (!m.shotMap || !m.shotMap.length) return "";
+  const colors = dominanceTeamColors(m);
+  const dots = m.shotMap.map((s) => shotDotSvg(s, colors, m)).join("");
+  const legend = Object.entries(SHOT_OUTCOME_STYLE)
+    .filter(([key]) => key !== "other")
+    .map(([key, s]) => `<span class="shot-map-legend-item ${s.cls}"><i></i>${s.label}</span>`)
+    .join("");
+
+  return `
+    <div class="team-section shot-map-section">
+      <h3 class="team-section-title">슈팅맵</h3>
+      <svg viewBox="0 0 105 68" class="lp2-pitch-svg shot-map-svg" preserveAspectRatio="xMidYMid meet">
+        ${lp2PitchLinesSvg()}
+        ${dots}
+      </svg>
+      <div class="shot-map-legend">${legend}</div>
+      <p class="shot-map-note">⚠ 365scores.com 제공 데이터로 그렸으며 공식 수치와 약간 다를 수 있습니다.</p>
+    </div>
+  `;
+}
+
 function renderStatistics(m) {
   const hasStats = m.statistics && m.statistics.length >= 2;
   const statsHome = hasStats ? m.statistics.find((s) => s.teamId === m.homeTeam.id)?.stats || {} : {};
@@ -2100,9 +2152,10 @@ function renderStatistics(m) {
   const statsBlock = groupsHtml.trim()
     ? `<div class="team-section"><h3 class="team-section-title">경기 스탯</h3>${groupsHtml}${renderDominance(m, statsHome, statsAway)}</div>`
     : "";
+  const shotMapBlock = renderShotMap(m);
   const analysisBlock = m.status === "FINISHED" ? renderMatchAnalysisSections(m, statsHome, statsAway) : "";
 
-  const combined = statsBlock + analysisBlock;
+  const combined = statsBlock + shotMapBlock + analysisBlock;
   return combined.trim() ? combined : "";
 }
 

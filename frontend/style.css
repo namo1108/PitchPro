@@ -2940,6 +2940,92 @@ table.standings-table {
   border-bottom: 1px solid var(--border);
 }
 
+.shot-map-svg {
+  margin-top: 10px;
+}
+
+.shot-dot-ring {
+  stroke-width: 0.5;
+}
+
+.shot-dot {
+  fill: var(--text-muted);
+  opacity: 0.75;
+}
+
+.shot-dot-g.goal .shot-dot {
+  fill: var(--accent);
+  opacity: 1;
+}
+
+.shot-dot-g.saved .shot-dot {
+  fill: var(--accent-2);
+  opacity: 1;
+}
+
+.shot-dot-g.post .shot-dot {
+  fill: #ffb020;
+  opacity: 1;
+}
+
+.shot-dot-g.miss .shot-dot {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 0.4;
+  opacity: 0.8;
+}
+
+.shot-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.shot-map-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shot-map-legend-item i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  opacity: 0.75;
+}
+
+.shot-map-legend-item.goal i {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.shot-map-legend-item.saved i {
+  background: var(--accent-2);
+  opacity: 1;
+}
+
+.shot-map-legend-item.post i {
+  background: #ffb020;
+  opacity: 1;
+}
+
+.shot-map-legend-item.miss i {
+  background: transparent;
+  border: 1px solid var(--text-muted);
+}
+
+.shot-map-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  margin-top: 8px;
+}
+
 .dominance-section {
   margin-top: 18px;
   padding-top: 14px;

@@ -40,6 +40,7 @@ import { findAiscoreMatchId, fetchAiscoreStatistics } from "../lib/aiscoreMatchC
 import { findScoremanMatchId, fetchScoremanStatistics } from "../lib/scoremanMatchCenter.js";
 import { findFlashscoreMatchId, fetchFlashscoreStatistics } from "../lib/flashscoreMatchCenter.js";
 import { fetchGoalLiveScores, findGoalMatchId, fetchGoalMatchStats, buildGoalStatsSupplement, GOAL_CODES } from "../lib/goalMatchCenter.js";
+import { fetchGlobalGames, find365MatchId, fetch365ShotMap } from "../lib/threeSixtyFiveMatchCenter.js";
 import { buildLineupPrediction, buildPlayerPool, matchAbilityRating } from "../lib/lineupPrediction.js";
 
 const LIVE_STATUSES = new Set(["IN_PLAY", "PAUSED"]);
@@ -336,6 +337,26 @@ export async function fillFromGoalStats(env, match, isLive, isFinished) {
   }
 }
 
+// 365scores.com은 WhoScored/SoccerStats/BeSoccer와 달리 봇 차단이 없고, 경기 상세에 슈팅별 실제
+// 피치 좌표(xG/xGOT/부위/결과 포함)가 들어있다 - Goal.com/Flashscore에도 없는 유일한 "슈팅맵" 소스다
+// (2026-12-21, 사용자가 WhoScored/SoccerStats/BeSoccer 링크를 차례로 보여주며 요청, 전부 막혀 있다가
+// 365scores에서 확인됨). 대회ID 등록 없이 그날 전역 경기 목록에서 팀명+킥오프로 바로 찾는다.
+const SHOT_MAP_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "DED", "J1"]);
+export async function fillFromShotMap(env, match, isLive, isFinished) {
+  if (!SHOT_MAP_CODES.has(match.competition.code) || !(isLive || isFinished)) return;
+
+  try {
+    const dateISO = match.utcDate.slice(0, 10);
+    const games = await fetchGlobalGames(dateISO);
+    const gameId = find365MatchId(games, match);
+    if (!gameId) return;
+    const shots = await fetch365ShotMap(gameId, match);
+    if (shots) match.shotMap = shots;
+  } catch (err) {
+    console.error("365scores shot map fetch failed:", err);
+  }
+}
+
 // handleMatchDetail(사용자 클릭 시점)과 captureK3K4Stats.js(라이브 중 사전 캐싱 크론) 둘 다 쓰는
 // 핵심 조회 로직 - API-Football 원본 + 각종 폴백 소스를 다 채우고 캐시에 저장까지 한다. 못 찾으면 null.
 export async function buildMatchDetail(env, id) {
@@ -386,6 +407,7 @@ export async function buildMatchDetail(env, id) {
   match.statistics = [];
   match.lineups = [];
   match.tacticalNote = null;
+  match.shotMap = [];
 
   // 예전엔 이벤트/통계/평점/라인업을 하나씩 순서대로(각각 API-Football 왕복 1회) 기다려서, 상세
   // 화면을 여는 데 그 개수만큼 지연이 누적됐다("라인업이 유독 늦게 뜬다"는 제보 - 사실 이 넷 중
@@ -533,6 +555,8 @@ export async function buildMatchDetail(env, id) {
   // 통계로 통째로 교체하고, Flashscore가 못 찾은 경기만 Goal.com으로 항목을 추가 보강한다.
   await fillFromFlashscoreRich(env, match, isLive, isFinished);
   await fillFromGoalStats(env, match, isLive, isFinished);
+  // 빅5리그/에레디비지에/J1리그 한정 - 365scores에서 슈팅별 실제 피치 좌표(슈팅맵)를 보강한다.
+  await fillFromShotMap(env, match, isLive, isFinished);
 
   // 목록(routes/matches.js)에서만 붙이고 여기선 빠뜨려서, 목록에서 받은 캐시로 먼저 그린 상세 화면엔
   // 중계/티켓 버튼이 보였다가 이 상세 응답으로 다시 그려지는 순간 사라지는 버그가 있었다 - 목록과
