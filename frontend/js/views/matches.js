@@ -2017,7 +2017,10 @@ function matchSummaryText(m) {
 // 슈팅맵 - 365scores.com 경기 상세의 chartEvents.events(2026-12-21 발견, matchDetail.js의
 // fillFromShotMap)가 유일하게 주는 실제 피치 좌표 데이터다. x는 "공격 방향 기준" 0~100을 백엔드에서
 // 이미 홈/원정 각자 다른 골대 쪽으로 보이게(원정은 100-side) 변환해서 내려주므로 여기선 그대로
-// lp2 피치 좌표계(0~105 길이 x 0~68 폭, lp2PitchLinesSvg 재사용)로 스케일만 맞춘다.
+// lp2 피치 좌표계(0~105 길이 x 0~68 폭)로 스케일만 맞춘다. "진짜 축구장처럼 + 선수 사진이 나오는
+// 슈팅 하나씩 보는 화면도 안 되냐"는 요청(2026-12-21, 365scores 공식 사이트 스크린샷 참고)으로
+// lp2(앱 테마의 추상적인 다크 피치)를 그대로 쓰지 않고 이 섹션 전용 초록 잔디 피치를 새로 그리고,
+// 골문 미니뷰·선수 사진·이전/다음 버튼이 있는 슈팅 카드를 추가했다.
 const SHOT_OUTCOME_STYLE = {
   goal: { radius: 2.6, cls: "goal", label: "골" },
   saved: { radius: 1.8, cls: "saved", label: "선방" },
@@ -2027,7 +2030,46 @@ const SHOT_OUTCOME_STYLE = {
   other: { radius: 1.6, cls: "miss", label: "빗나감" },
 };
 
-function shotDotSvg(s, colors, m) {
+// "45+2'"처럼 추가시간이 붙은 분 표기도 자연스러운 순서로 정렬하려고 숫자로 바꾼다.
+function parseShotMinute(raw) {
+  const match = /^(\d+)(?:\s*\+\s*(\d+))?/.exec(raw || "");
+  if (!match) return 999;
+  return Number(match[1]) + (match[2] ? Number(match[2]) * 0.1 : 0);
+}
+
+// 렌더링(dot 순서)과 이전/다음 버튼(인덱스)이 항상 같은 순서를 봐야 해서 공용 함수로 뺐다.
+function sortedShots(shotMap) {
+  return [...shotMap].sort((a, b) => parseShotMinute(a.minute) - parseShotMinute(b.minute));
+}
+
+// 365scores 공식 CDN - 실측으로 확인(athleteId만 있으면 버전 번호 없이도 200으로 응답, 없는
+// 선수는 404). 깨지면 onerror로 이니셜 아이콘으로 대체한다.
+function athletePhotoUrl(athleteId) {
+  return `https://imagecache.365scores.com/image/upload/f_png,w_160,h_160,c_limit,q_auto:eco,dpr_2,r_max,c_thumb,g_face,z_0.65,q_auto:eco/Athletes/${athleteId}`;
+}
+
+// 실제 축구장 느낌을 내는 초록 줄무늬 잔디 + 흰 라인 피치(경기예측 탭의 lp2 다크 피치와는 별개).
+function shotPitchLinesSvg() {
+  return `
+    <defs>
+      <pattern id="shotPitchStripes" width="10.5" height="68" patternUnits="userSpaceOnUse">
+        <rect width="10.5" height="68" fill="#2d7a4d" />
+        <rect x="5.25" width="5.25" height="68" fill="#2a7248" />
+      </pattern>
+    </defs>
+    <rect x="0" y="0" width="105" height="68" fill="url(#shotPitchStripes)" />
+    <rect x="0.3" y="0.3" width="104.4" height="67.4" class="shot-pitch-line" />
+    <line x1="52.5" y1="0.3" x2="52.5" y2="67.7" class="shot-pitch-line" />
+    <circle cx="52.5" cy="34" r="9.15" class="shot-pitch-line" />
+    <circle cx="52.5" cy="34" r="0.5" class="shot-pitch-line" fill="#fff" />
+    <rect x="0.3" y="13.84" width="16.5" height="40.32" class="shot-pitch-line" />
+    <rect x="0.3" y="24.84" width="5.5" height="18.32" class="shot-pitch-line" />
+    <rect x="88.2" y="13.84" width="16.5" height="40.32" class="shot-pitch-line" />
+    <rect x="94.2" y="24.84" width="5.5" height="18.32" class="shot-pitch-line" />
+  `;
+}
+
+function shotDotSvg(s, i, colors, m) {
   const isHome = s.teamId === m.homeTeam.id;
   const side = isHome ? "home" : "away";
   const style = SHOT_OUTCOME_STYLE[s.outcome] || SHOT_OUTCOME_STYLE.other;
@@ -2039,11 +2081,27 @@ function shotDotSvg(s, colors, m) {
   const who = s.playerName || (isHome ? m.homeTeam.name : m.awayTeam.name);
   const title = `${who} ${s.minute || ""} · ${style.label} · xG ${s.xg.toFixed(2)}`;
   return `
-    <g class="shot-dot-g ${style.cls}" transform="translate(${x} ${y})">
+    <g class="shot-dot-g ${style.cls}" data-shot-index="${i}" transform="translate(${x} ${y})">
       <circle class="shot-dot-ring" data-team="${side}" r="${(style.radius + 0.9).toFixed(1)}" fill="none" stroke="${colors[side]}" />
       <circle class="shot-dot" r="${style.radius}" />
       <title>${escapeHtml(title)}</title>
     </g>
+  `;
+}
+
+// 슈팅 하나가 골문 어디로 향했는지 보여주는 미니뷰(365scores 공식 화면 참고) - goalZ가 없으면
+// (막힌 슈팅처럼 애초에 골문 평면까지 못 간 경우) 그려봐야 의미가 없어서 호출하지 않는다.
+function shotGoalMouthSvg(s) {
+  const gx = Math.max(0, Math.min(100, s.goalY ?? 50));
+  const gz = Math.max(0, s.goalZ ?? 0);
+  const dotX = (5 + (gx / 100) * 90).toFixed(1);
+  const dotY = Math.max(2, 40 - (gz / 33) * 30).toFixed(1);
+  return `
+    <svg viewBox="0 0 100 45" class="shot-goal-svg">
+      <rect x="5" y="10" width="90" height="30" class="shot-goal-frame" />
+      <line x1="2" y1="40" x2="98" y2="40" class="shot-goal-ground" />
+      <circle cx="${dotX}" cy="${dotY}" r="3.2" class="shot-goal-dot" />
+    </svg>
   `;
 }
 
@@ -2052,7 +2110,8 @@ function renderShotMap(m) {
   const colors = dominanceTeamColors(m);
   const homeName = m.homeTeam.shortName || m.homeTeam.name;
   const awayName = m.awayTeam.shortName || m.awayTeam.name;
-  const dots = m.shotMap.map((s) => shotDotSvg(s, colors, m)).join("");
+  const shots = sortedShots(m.shotMap);
+  const dots = shots.map((s, i) => shotDotSvg(s, i, colors, m)).join("");
   const legend = Object.entries(SHOT_OUTCOME_STYLE)
     .filter(([key]) => key !== "other")
     .map(([key, s]) => `<span class="shot-map-legend-item ${s.cls}"><i></i>${s.label}</span>`)
@@ -2061,19 +2120,88 @@ function renderShotMap(m) {
   return `
     <div class="team-section shot-map-section">
       <h3 class="team-section-title">슈팅맵</h3>
-      <p class="shot-map-desc">두 팀이 실제로 슈팅한 위치를 피치에 모아서 표시해요. <b>테두리 색</b>은 팀(아래 선수단 이름 참고), <b>안쪽 색</b>은 슈팅 결과(아래 범례)예요.</p>
+      <p class="shot-map-desc">두 팀이 실제로 슈팅한 위치를 피치에 모아서 표시해요. <b>테두리 색</b>은 팀(아래 선수단 이름 참고), <b>안쪽 색</b>은 슈팅 결과(아래 범례)예요. 점을 눌러보면 그 슈팅만 자세히 볼 수 있어요.</p>
       <div class="lp2-pitch-tags">
         <span class="lp2-pitch-tag home">${crestImg(m.homeTeam, "team-crest")}${escapeHtml(homeName)}</span>
         <span class="lp2-pitch-tag away">${escapeHtml(awayName)}${crestImg(m.awayTeam, "team-crest")}</span>
       </div>
-      <svg viewBox="0 0 105 68" class="lp2-pitch-svg shot-map-svg" preserveAspectRatio="xMidYMid meet">
-        ${lp2PitchLinesSvg()}
+      <svg viewBox="0 0 105 68" class="shot-map-svg" preserveAspectRatio="xMidYMid meet">
+        ${shotPitchLinesSvg()}
         ${dots}
       </svg>
       <div class="shot-map-legend">${legend}</div>
+      <div class="shot-detail" data-shot-detail>
+        <button type="button" class="shot-detail-nav shot-detail-prev" aria-label="이전 슈팅">‹</button>
+        <div class="shot-detail-body">
+          <div class="shot-detail-top">
+            <div class="shot-detail-photo"></div>
+            <div class="shot-detail-info">
+              <div class="shot-detail-name"></div>
+              <div class="shot-detail-outcome"></div>
+            </div>
+          </div>
+          <div class="shot-detail-goal"></div>
+          <div class="shot-detail-meta"></div>
+        </div>
+        <button type="button" class="shot-detail-nav shot-detail-next" aria-label="다음 슈팅">›</button>
+      </div>
       <p class="shot-map-note">⚠ 365scores.com 제공 데이터로 그렸으며 공식 수치와 약간 다를 수 있습니다.</p>
     </div>
   `;
+}
+
+// 슈팅맵은 피치 위 점(data-shot-index)과 아래 상세 카드(선수 사진/골문 미니뷰/이전·다음 버튼)가
+// 서로 연동돼야 해서, 다른 DOM 패치 함수들(patchFallbackTeamColors 등)과 같은 자리에서 마운트 후
+// 호출한다. m.shotMap이 없으면(비지원 리그 등) 섹션 자체가 안 그려지니 조용히 리턴.
+function wireShotMap(root, m) {
+  if (!m.shotMap || !m.shotMap.length) return;
+  const section = root.querySelector(".shot-map-section");
+  const detailEl = section?.querySelector("[data-shot-detail]");
+  if (!section || !detailEl) return;
+
+  const shots = sortedShots(m.shotMap);
+  let current = 0;
+
+  function show(idx) {
+    current = ((idx % shots.length) + shots.length) % shots.length;
+    const s = shots[current];
+    const isHome = s.teamId === m.homeTeam.id;
+    const teamName = isHome ? m.homeTeam.shortName || m.homeTeam.name : m.awayTeam.shortName || m.awayTeam.name;
+    const style = SHOT_OUTCOME_STYLE[s.outcome] || SHOT_OUTCOME_STYLE.other;
+
+    const photoEl = detailEl.querySelector(".shot-detail-photo");
+    photoEl.innerHTML = playerAvatarImg(
+      { id: s.athleteId, name: s.playerName, photo: s.athleteId ? athletePhotoUrl(s.athleteId) : null },
+      s.athleteId || s.playerName || teamName,
+      "shot-detail-photo-img"
+    );
+
+    detailEl.querySelector(".shot-detail-name").textContent = s.playerName || teamName;
+    detailEl.querySelector(".shot-detail-outcome").textContent = `${teamName} · ${s.minute || ""} · ${style.label}`;
+    detailEl.querySelector(".shot-detail-meta").innerHTML = `
+      <span>${escapeHtml(s.bodyPart || "-")}</span>
+      <span>xG ${s.xg.toFixed(2)}</span>
+      <span>xGOT ${s.xgot.toFixed(2)}</span>
+    `;
+
+    const goalEl = detailEl.querySelector(".shot-detail-goal");
+    goalEl.innerHTML =
+      s.goalZ != null
+        ? shotGoalMouthSvg(s)
+        : `<div class="shot-detail-goal-empty">${escapeHtml(s.goalDescription || style.label)}</div>`;
+
+    section.querySelectorAll(".shot-dot-g").forEach((g) => {
+      g.classList.toggle("selected", Number(g.dataset.shotIndex) === current);
+    });
+  }
+
+  section.querySelectorAll(".shot-dot-g").forEach((g) => {
+    g.addEventListener("click", () => show(Number(g.dataset.shotIndex)));
+  });
+  detailEl.querySelector(".shot-detail-prev").addEventListener("click", () => show(current - 1));
+  detailEl.querySelector(".shot-detail-next").addEventListener("click", () => show(current + 1));
+
+  show(0);
 }
 
 function renderStatistics(m) {
@@ -3243,6 +3371,7 @@ function renderMatchDetail(m) {
 
   el.detailContent.querySelectorAll("[data-dominance-chart]").forEach((wrap) => wireDominanceChart(wrap));
   patchFallbackTeamColors(el.detailContent, m);
+  wireShotMap(el.detailContent, m);
   wireKickoffCountdown(el.detailContent.querySelector("[data-kickoff-countdown]"));
 
   initLineupPredictionSim(el.detailContent, m);

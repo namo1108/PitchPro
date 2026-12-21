@@ -71,12 +71,15 @@ export async function fetch365ShotMap(gameId, match) {
   const g = json.game;
   if (!g?.hasShotChart || !g.chartEvents?.events?.length) return null;
 
-  const memberNames = {};
-  for (const member of g.members || []) memberNames[member.id] = member.shortName || member.name;
+  const memberMeta = {};
+  for (const member of g.members || []) {
+    memberMeta[member.id] = { name: member.shortName || member.name, athleteId: member.athleteId || null };
+  }
 
   const homeNum = g.isHomeAwayInverted ? 2 : 1;
   return g.chartEvents.events.map((e) => {
     const isHome = e.competitorNum === homeNum;
+    const meta = memberMeta[e.playerId] || {};
     return {
       teamId: isHome ? match.homeTeam.id : match.awayTeam.id,
       x: isHome ? e.side : 100 - e.side,
@@ -86,7 +89,13 @@ export async function fetch365ShotMap(gameId, match) {
       minute: e.time || null,
       outcome: OUTCOME_KEY[e.outcome?.id] ?? "other",
       bodyPart: e.bodyPart || null,
-      playerName: memberNames[e.playerId] || null,
+      playerName: meta.name || null,
+      athleteId: meta.athleteId || null,
+      // "골문 안 어디로 들어갔는지"(outcome.y=가로/outcome.z=높이, 둘 다 0~100) - 막힌 슈팅처럼 골문
+      // 평면까지 도달 못 한 경우는 z가 아예 안 온다(실측 확인) - 그런 경우 골문 미니뷰는 생략한다.
+      goalY: typeof e.outcome?.y === "number" ? e.outcome.y : null,
+      goalZ: typeof e.outcome?.z === "number" ? e.outcome.z : null,
+      goalDescription: e.goalDescription || null,
     };
   });
 }

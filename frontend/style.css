@@ -2952,7 +2952,29 @@ table.standings-table {
 }
 
 .shot-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
   margin-top: 4px;
+  border-radius: 8px;
+}
+
+.shot-pitch-line {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 0.4;
+}
+
+.shot-dot-g {
+  cursor: pointer;
+}
+
+.shot-dot-g.selected .shot-dot-ring {
+  stroke-width: 1;
+}
+
+.shot-dot-g.selected .shot-dot {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
 }
 
 .shot-dot-ring {
@@ -3028,6 +3050,117 @@ table.standings-table {
 .shot-map-legend-item.miss i {
   background: transparent;
   border: 1px solid var(--text-muted);
+}
+
+.shot-detail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px;
+  background: var(--bg-elevated, var(--bg-card));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.shot-detail-nav {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.shot-detail-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.shot-detail-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shot-detail-photo-img {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-card-hover);
+}
+
+.shot-detail-info {
+  min-width: 0;
+}
+
+.shot-detail-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shot-detail-outcome {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.shot-detail-goal {
+  margin-top: 10px;
+  max-width: 180px;
+}
+
+.shot-goal-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.shot-goal-frame {
+  fill: rgba(255, 255, 255, 0.06);
+  stroke: var(--text-primary);
+  stroke-width: 2;
+}
+
+.shot-goal-ground {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
+
+.shot-goal-dot {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 1;
+}
+
+.shot-detail-goal-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.shot-detail-meta {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+
+.shot-detail-meta span {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 7px;
 }
 
 .shot-map-note {
