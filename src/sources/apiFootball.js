@@ -182,6 +182,16 @@ export function getPlayerProfile(env, playerId) {
   return request(env, "/players/profiles", { player: playerId });
 }
 
+// 이름으로 선수/감독을 찾는 통합검색(경기 탭, 2026-12-27)용 - getPlayerProfile/getCoach와 같은
+// 엔드포인트지만 player=/team= 대신 search=를 쓴다. API-Football 쪽 제약으로 검색어가 3자 미만이면
+// 에러를 내므로, 호출부(globalSearch.js)에서 미리 길이를 걸러준다.
+export function searchPlayers(env, query) {
+  return request(env, "/players/profiles", { search: query });
+}
+export function searchCoaches(env, query) {
+  return request(env, "/coachs", { search: query });
+}
+
 export function getPlayerStats(env, playerId, season) {
   return request(env, "/players", { id: playerId, season });
 }

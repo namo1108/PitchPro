@@ -11,6 +11,13 @@ const MAX_RESULTS = 20;
 export async function handleTeamSearch(request, env, url) {
   const q = (url.searchParams.get("q") || "").trim().toLowerCase();
   if (q.length < 1) return json({ teams: [] });
+  return json({ teams: await searchTeamsCore(env, q) });
+}
+
+// 경기 탭 통합검색(선수/감독/팀, 2026-12-27)에서도 재사용하기 위해 핵심 매칭 로직만 분리 - q는 이미
+// trim+lowercase된 상태로 받는다(호출부 책임).
+export async function searchTeamsCore(env, q) {
+  if (q.length < 1) return [];
 
   const [standingsBlob, nationalBlob] = await Promise.all([getJSON(env, KV_KEYS.standings), getJSON(env, KV_KEYS.nationalTeams)]);
   const byCode = standingsBlob?.byCode || {};
@@ -60,5 +67,5 @@ export async function handleTeamSearch(request, env, url) {
     });
   }
 
-  return json({ teams: [...seen.values()] });
+  return [...seen.values()];
 }

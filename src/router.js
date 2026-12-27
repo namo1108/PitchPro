@@ -8,6 +8,7 @@ import { handleLeagueTopPlayers } from "./routes/leagueTopPlayers.js";
 import { handleLeagueBracket } from "./routes/leagueBracket.js";
 import { handleTeamDetail } from "./routes/team.js";
 import { handleTeamSearch } from "./routes/teamSearch.js";
+import { handleGlobalSearch } from "./routes/globalSearch.js";
 import { handlePlayerDetail } from "./routes/player.js";
 import { handlePlayerPhotos } from "./routes/playerPhotos.js";
 import { handleHeadToHead } from "./routes/headToHead.js";
@@ -171,6 +172,9 @@ export async function routeApiRequest(request, env, ctx) {
   }
   if (segments[1] === "head2head" && segments.length === 2) {
     return handleHeadToHead(request, env, url);
+  }
+  if (segments[1] === "search" && segments.length === 2) {
+    return handleGlobalSearch(request, env, url);
   }
   if (segments[1] === "news" && segments.length === 2) {
     return handleNews(request, env);

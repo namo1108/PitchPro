@@ -57,7 +57,16 @@
           <button id="date-picker-btn" class="date-arrow" aria-label="날짜 선택" title="날짜 선택">📅</button>
           <!-- 리그 구분 없이 오늘 경기를 킥오프 시각순으로만 쭉 보고 싶을 때(2026-08-29 사용자 요청). -->
           <button id="time-sort-btn" class="date-arrow" aria-label="시간순 보기" title="리그 구분 없이 시간순으로 보기">🕐</button>
+          <!-- 선수/감독/팀 통합검색(2026-12-27 사용자 요청 - "경기 탭에서 선수검색, 감독검색, 팀검색"). -->
+          <button id="global-search-btn" class="date-arrow" aria-label="선수·감독·팀 검색" title="선수·감독·팀 검색">🔍</button>
           <button id="refresh-btn" class="refresh-btn" title="새로고침">⟳</button>
+        </div>
+        <div id="global-search-panel" class="global-search-panel" style="display: none;">
+          <div class="team-search-wrap">
+            <input type="text" id="global-search-input" class="league-search-input" placeholder="🔍 선수·감독·팀 이름 검색 (선수/감독은 4자 이상)" autocomplete="off" />
+            <button id="global-search-close" class="global-search-close" aria-label="검색 닫기" title="닫기">✕</button>
+            <div id="global-search-results" class="team-search-results global-search-results"></div>
+          </div>
         </div>
         <div id="matches-list" class="matches-list">
           <div class="loading">경기 정보를 불러오는 중...</div>

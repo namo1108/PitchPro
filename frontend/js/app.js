@@ -6,6 +6,7 @@ import "./views/news.js";
 import "./views/transfers.js";
 import "./views/aiAnalysis.js";
 import "./views/myTeam.js";
+import "./views/globalSearch.js";
 import "./views/hallOfFame.js";
 import "./views/career.js";
 import "./views/community.js";

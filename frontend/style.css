@@ -5079,6 +5079,102 @@ table.standings-table {
   color: var(--text-muted);
 }
 
+/* 경기 탭 통합검색(선수/감독/팀, 2026-12-27) - 토글 패널 + 섹션별 결과 목록. 드롭다운 자체는
+   .team-search-wrap/.team-search-results를 그대로 재사용하고, 여기선 3섹션 레이아웃만 추가한다. */
+.global-search-panel {
+  padding: 0 14px 10px;
+}
+
+.global-search-panel .team-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.global-search-panel .league-search-input {
+  flex: 1;
+}
+
+.global-search-close {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.global-search-results {
+  max-height: 320px;
+}
+
+.global-search-section-title {
+  padding: 8px 12px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.global-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+
+.global-search-row:last-child {
+  border-bottom: none;
+}
+
+.global-search-row:hover {
+  background: var(--bg-card-hover);
+}
+
+.global-search-photo,
+.global-search-crest {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #eef2ef;
+  flex-shrink: 0;
+}
+
+.global-search-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.global-search-row-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.global-search-row-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coach-card.search-highlight {
+  animation: coach-card-highlight 1.8s ease;
+}
+
+@keyframes coach-card-highlight {
+  0%, 100% { box-shadow: none; }
+  15%, 60% { box-shadow: 0 0 0 3px var(--accent); }
+}
+
 .team-search-row.already-friend {
   cursor: default;
 }
