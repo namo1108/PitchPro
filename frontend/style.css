@@ -7184,6 +7184,28 @@ html[data-toss-app] .career-advance-bar {
   background: var(--bg-card);
 }
 
+/* 선수 이름 바로 아래 소속팀 엠블럼+이름(2026-12-27 요청 - "이름 옆에 소속팀 나오면 좋겠어 선수
+   프로필에서 소속팀 엠블럼 나오고"). */
+.player-header-team {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.player-header-team-crest {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #eef2ef;
+  padding: 2px;
+}
+
 .player-meta-row {
   display: flex;
   justify-content: center;

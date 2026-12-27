@@ -1,7 +1,7 @@
 import { json } from "../lib/http.js";
 import { getJSON, putJSON } from "../lib/kv.js";
 import * as apiFootball from "../sources/apiFootball.js";
-import { normalizePlayerDetail, normalizeTransfer, normalizePlayerSeasonStats, koreanizeTeamNameOnly } from "../adapters/apiFootballAdapter.js";
+import { normalizePlayerDetail, normalizeTransfer, normalizePlayerSeasonStats, koreanizeTeamNameOnly, safeCrest } from "../adapters/apiFootballAdapter.js";
 
 const PLAYER_CACHE_TTL_SECONDS = 3600;
 const STATS_SEASONS = [2026, 2025];
@@ -37,7 +37,10 @@ export async function handlePlayerDetail(request, env, id) {
 
     const player = normalizePlayerDetail(raw);
     const allStatistics = statsRes.flatMap((r) => r?.response?.[0]?.statistics || []);
-    player.team = allStatistics[0]?.team?.name || null;
+    const currentTeam = allStatistics[0]?.team || null;
+    player.team = currentTeam?.name || null;
+    player.teamId = currentTeam?.id || null;
+    player.teamCrest = currentTeam ? safeCrest(currentTeam.id, currentTeam.logo) : null;
 
     const result = {
       player,

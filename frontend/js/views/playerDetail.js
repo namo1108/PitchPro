@@ -88,7 +88,15 @@ function renderPlayerDetail(data) {
     <div class="team-header-card player-header-card">
       ${playerAvatarImg(player, player.team || player.name, "player-header-photo")}
       <div class="team-header-name">${player.name}</div>
-      <div class="team-header-venue">${[player.position, player.team].filter(Boolean).join(" · ")}</div>
+      ${
+        player.team
+          ? `<div class="player-header-team">
+              ${player.teamCrest ? `<img class="player-header-team-crest" src="${escapeHtml(player.teamCrest)}" alt="" />` : ""}
+              <span>${escapeHtml(player.team)}</span>
+            </div>`
+          : ""
+      }
+      <div class="team-header-venue">${player.position || ""}</div>
       <div class="player-meta-row">
         ${player.nationality ? `<span>🌍 ${player.nationality}</span>` : ""}
         ${age !== null ? `<span>🎂 ${age}세</span>` : ""}
