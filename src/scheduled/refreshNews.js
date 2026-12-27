@@ -162,16 +162,22 @@ export async function refreshNews(env) {
   const prevImageByLink = new Map(prevNewsItems.filter((n) => n.image).map((n) => [n.link, n.image]));
   let allNormalized = raw.map(normalizeNewsItem).filter((n) => n.title && n.link);
 
-  // 인터풋볼만 축구 아닌 기사(야구/테니스/연예 등)가 섞여 온다(newsTopicFilter.js 설명 참고) - 그
-  // 소스만 추려 LLM에게 축구 기사인지 물어보고, false로 확실히 판정된 것만 제외한다(null=판단
-  // 불가/호출 실패는 통과 - 멀쩡한 축구 기사까지 통째로 사라지는 것보다 가끔 엉뚱한 기사가 섞이는
-  // 게 낫다).
+  // 인터풋볼만 축구 아닌 기사(야구/테니스/연예 등)가 섞여 온다고 확인돼서(newsTopicFilter.js 설명
+  // 참고) 그 소스만 추려 LLM에게 물어본다 - 원래는 null(판단 불가/호출 실패)을 통과시켰는데, "축구
+  // 아니면 다 걸러내 지금 너무 많은거 같은데"(2026-12-27, 연예 뉴스 "[단독] 이종원..."/"신민아
+  // 기부"/"가비 임신" 등이 기타 리그로 잘못 분류돼 쌓인 걸 보고 제보 - 정작 그 기사들은 이미 원본
+  // RSS 창에서 빠져나가 어느 피드였는지 재현은 안 됐지만, 사용자가 명시적으로 "엄격하게" 걸러달라고
+  // 요청) - 이제 null도 통과시키지 않고 명시적으로 true로 판정된 것만 남긴다(기준을 반대로 뒤집음 -
+  // 속보 경로(newsOfficialImportance 등)와 같은 방향). 전체 소스가 아니라 인터풋볼만 검사 대상으로
+  // 유지하는 이유는 나머지 5개 소스는 실측으로 축구 전용임을 이미 확인했고(sportsnous/footballist/
+  // besteleven은 같은 CMS, bbc/donga/khan은 축구 섹션 전용 RSS), 전체를 다 검사하면 기사 수가
+  // 많아져 LLM 응답이 잘려 끝부분 기사가 전부 null(=드랍)로 밀릴 위험이 있다.
   const offTopicCandidates = allNormalized.filter((n) => n.source === "interfootball");
   const topicFlags = await filterFootballTopicWithLlm(env, offTopicCandidates).catch(() => null);
   if (topicFlags) {
     const dropLinks = new Set();
     offTopicCandidates.forEach((n, i) => {
-      if (topicFlags[i] === false) dropLinks.add(n.link);
+      if (topicFlags[i] !== true) dropLinks.add(n.link);
     });
     allNormalized = allNormalized.filter((n) => !dropLinks.has(n.link));
   }
