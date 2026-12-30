@@ -72,8 +72,10 @@ function isDefiniteBreakingNews(title) {
 // 맡긴다("판단해서 진짜 중요한거 같은 오피셜(감독/영입/징계/계약해지/승격/강등/PO)만" 요청,
 // 2026-12-09 - 예전엔 판결/징계 같은 무거운 키워드 정규식만 통과시켰었음).
 const BREAKING_OFFICIAL_PREFIX = /^\[오피셜\]/;
-function isOfficialCandidate(title) {
-  return BREAKING_OFFICIAL_PREFIX.test(title);
+// kleague(구단소식)는 제목에 "[오피셜]"이 안 붙고 "[팀명]" 형식이지만, 그 자체가 구단의 공식
+// 발표라서 소스만 보고 바로 후보로 쳐준다 - 중요도 판단은 기존과 똑같이 LLM에 맡긴다.
+function isOfficialCandidate(title, source) {
+  return BREAKING_OFFICIAL_PREFIX.test(title) || source === "kleague";
 }
 
 // "하단 배너 이적시장이랑 팝업은 작동을 안하는거 같은데"(2026-12-07) 제보로 확인한 문제: 속보 판정을
@@ -134,6 +136,11 @@ async function updateBreakingNewsStore(env, freshItems) {
 // 쳐낸다.
 const NEWS_RETENTION_MS = 3 * 24 * 60 * 60 * 1000; // 3일
 const MAX_STORED_NEWS_ITEMS = 300;
+// kleague(구단소식)는 하루 10~20건 수준으로 느리게 올라와서, 분 단위로 쏟아지는 나머지 7개
+// 소스와 날짜 하나로 섞어 전체 300개 상한을 나눠 쓰면 몇 시간만 지나도 전부 밀려난다(실측
+// 확인 - 배포 직후 첫 사이클부터 12개가 전부 사라짐, 2026-12-30). 소스를 나눠 각자 상한을 두고
+// 합친다 - 3일 보관 기준으로 넉넉하게 60개.
+const MAX_STORED_KLEAGUE_ITEMS = 60;
 
 async function accumulateNewsStore(freshItems, prevItems) {
   const byLink = new Map(prevItems.map((n) => [n.link, n]));
@@ -141,10 +148,14 @@ async function accumulateNewsStore(freshItems, prevItems) {
   for (const n of freshItems) byLink.set(n.link, n);
 
   const now = Date.now();
-  return [...byLink.values()]
-    .filter((n) => now - new Date(n.pubDate || 0).getTime() < NEWS_RETENTION_MS)
-    .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
+  const sortByDate = (a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0);
+  const withinRetention = [...byLink.values()].filter((n) => now - new Date(n.pubDate || 0).getTime() < NEWS_RETENTION_MS);
+  const kleagueItems = withinRetention.filter((n) => n.source === "kleague").sort(sortByDate).slice(0, MAX_STORED_KLEAGUE_ITEMS);
+  const restItems = withinRetention
+    .filter((n) => n.source !== "kleague")
+    .sort(sortByDate)
     .slice(0, MAX_STORED_NEWS_ITEMS);
+  return [...kleagueItems, ...restItems].sort(sortByDate);
 }
 
 // bbc/donga는 RSS 자체에 이미지 필드가 있지만(newsAdapter.js), 나머지 5개 국내 매체는 RSS에
@@ -205,7 +216,7 @@ export async function refreshNews(env) {
   // 한국어 2~3문장 요약(번역 겸)을 붙여둔다 - "판결문내용 영문 같은거는 한글로 번역해서... 보기
   // 편하게" 요청(2026-12-07). 평소엔 하루 몇 건 안 되니 매 새로고침마다 호출해도 부담이 적다. 위
   // 설명대로 "최근 40개"가 아니라 이번에 받아온 전체에서 찾는다.
-  const breakingCandidatesRaw = allNormalized.filter((n) => isDefiniteBreakingNews(n.title) || isOfficialCandidate(n.title));
+  const breakingCandidatesRaw = allNormalized.filter((n) => isDefiniteBreakingNews(n.title) || isOfficialCandidate(n.title, n.source));
   // "축구랑 관계없는 건 속보로 내보내지 말아줘"(2026-12-08, interfootball 소스의 연예 기사
   // "[단독] '라이어' 장인섭..."이 [단독] 태그만 보고 속보로 잘못 떠서 전체 발송까지 나간 사례로
   // 발견) - 위의 일반 40개 풀 필터는 interfootball 소스 전체(~50개)를 한 번에 배치 호출해서 실패하면
@@ -265,9 +276,18 @@ export async function refreshNews(env) {
     }
   }
 
-  const deduped = capPhotoCaptions(dedupeByLink(allNormalized.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)))).slice(
-    0,
-    40
+  // kleague(구단소식)는 하루 몇 건 안 올라오는 게시판이라 날짜가 금방 "어제/그제"가 돼버리는데,
+  // 그 상태로 다른 7개 소스(분 단위로 계속 쏟아지는 RSS)와 섞어서 최신순 40개를 자르면 실제로는
+  // 거의 항상 40위 밖으로 밀려나 영원히 노출 풀에 못 들어간다(이번에 실측 확인 - 배포 직후 첫
+  // 사이클에도 이미 전부 밀림). 그래서 kleague만 이 40개 상한에서 빼고 항상 전부 포함시킨다 -
+  // 물량이 페이지당 12개로 작아서 분류/이미지수집 비용 부담도 거의 없다.
+  const kleagueAlways = allNormalized.filter((n) => n.source === "kleague");
+  const restSorted = allNormalized
+    .filter((n) => n.source !== "kleague")
+    .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
+    .slice(0, 40);
+  const deduped = capPhotoCaptions(
+    dedupeByLink([...kleagueAlways, ...restSorted]).sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
   );
 
   // 이미지가 없는 소스의 새 기사만 골라 원문에서 og:image를 긁어온다 - 누적 저장소(prevImageByLink)에

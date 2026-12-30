@@ -30,7 +30,9 @@ function normalizePubDate(rawPubDate, source) {
 
 export function normalizeNewsItem({ item: raw, source }) {
   const rawDescription = typeof raw.description === "string" ? raw.description : raw.description?.["#text"] || "";
-  const image = source === "bbc" ? extractBbcImage(raw) : extractDongaImage(rawDescription);
+  // kleague(구단소식)는 RSS가 아니라 목록 페이지를 직접 긁어서 이미지 URL을 이미 알고 있으니
+  // (kleagueClubNews.js) 그대로 쓴다 - bbc/donga처럼 원본 필드에서 다시 추출할 필요가 없다.
+  const image = "image" in raw ? raw.image : source === "bbc" ? extractBbcImage(raw) : extractDongaImage(rawDescription);
   return {
     title: typeof raw.title === "string" ? raw.title : raw.title?.["#text"] || "",
     link: typeof raw.link === "string" ? raw.link : raw.link?.["#text"] || "",

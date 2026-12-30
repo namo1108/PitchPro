@@ -1,4 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
+import { fetchKleagueClubNews } from "./kleagueClubNews.js";
 
 const parser = new XMLParser({ ignoreAttributes: false });
 
@@ -43,18 +44,26 @@ export async function fetchNewsFeed(feedUrl) {
 }
 
 // 피드 하나가 죽어도(개편/일시 장애 등) 나머지 소스는 정상적으로 뉴스를 보여줘야 하므로
-// 소스별로 개별 try/catch 후 성공한 것만 모은다.
+// 소스별로 개별 try/catch 후 성공한 것만 모은다. kleague(구단소식)는 RSS가 아니라 HTML 게시판
+// 스크래핑이라 별도 모듈(kleagueClubNews.js)이지만, 같은 {item, source} 모양으로 맞춰서 여기서
+// 그냥 합친다 - 호출부(refreshNews.js)는 소스가 RSS인지 스크래핑인지 몰라도 된다.
 export async function fetchAllNewsFeeds() {
-  const results = await Promise.all(
-    NEWS_FEEDS.map(async ({ source, url }) => {
-      try {
-        const items = await fetchNewsFeed(url);
-        return items.map((item) => ({ item, source }));
-      } catch (err) {
-        console.error(`news feed fetch failed (${source}):`, err);
-        return [];
-      }
-    })
-  );
-  return results.flat();
+  const [rssResults, kleagueItems] = await Promise.all([
+    Promise.all(
+      NEWS_FEEDS.map(async ({ source, url }) => {
+        try {
+          const items = await fetchNewsFeed(url);
+          return items.map((item) => ({ item, source }));
+        } catch (err) {
+          console.error(`news feed fetch failed (${source}):`, err);
+          return [];
+        }
+      })
+    ),
+    fetchKleagueClubNews().catch((err) => {
+      console.error("news feed fetch failed (kleague):", err);
+      return [];
+    }),
+  ]);
+  return [...rssResults.flat(), ...kleagueItems];
 }
