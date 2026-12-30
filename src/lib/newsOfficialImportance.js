@@ -11,7 +11,7 @@
 // 판정했다. 원래 프롬프트의 "주요 선수 영입"이라는 표현을 LLM이 "스타/유명 선수만 해당"으로 너무
 // 좁게 해석한 게 원인으로 보여, "주요"를 빼고 K리그 포함 모든 급의 1군 선수 영입이 전부 포함된다고
 // 명시했다(재계약은 그대로 제외 - 기존 선수 거취 변경 없는 발표라 이적만큼 긴급하지 않다고 판단).
-const MODEL = "claude-haiku-5-5";
+import { runTextLlm } from "./workersAiText.js";
 
 function buildPrompt(items) {
   const list = items.map((n, i) => `${i}. ${n.title}`).join("\n");
@@ -52,31 +52,8 @@ function parseResponse(text, count) {
 // items: 판정할 [오피셜] 후보 배열({title}). 반환값은 items와 같은 길이의 boolean(또는 null=판단불가)
 // 배열이거나, 전체 실패 시 null(호출부가 전부 "중요하지 않음"으로 처리).
 export async function filterImportantOfficialNewsWithLlm(env, items) {
-  if (!env.ANTHROPIC_API_KEY || !items.length) return null;
-
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 1500,
-        messages: [{ role: "user", content: buildPrompt(items) }],
-      }),
-    });
-    if (!res.ok) {
-      console.error("official news importance filter LLM failed:", res.status, await res.text().catch(() => ""));
-      return null;
-    }
-    const data = await res.json();
-    const text = (data.content || []).map((c) => c.text || "").join("");
-    return parseResponse(text, items.length);
-  } catch (err) {
-    console.error("official news importance filter LLM error:", err);
-    return null;
-  }
+  if (!items.length) return null;
+  const text = await runTextLlm(env, buildPrompt(items), { maxTokens: 1500 });
+  if (!text) return null;
+  return parseResponse(text, items.length);
 }

@@ -7,7 +7,7 @@
 // 호출부가 어떻게 처리할지 정한다 - 원래는 "판단 불가 = 일단 통과"였는데, "축구 아니면 다
 // 걸러내"(2026-12-27) 요청으로 일반 뉴스 목록 경로(refreshNews.js)도 속보 경로와 같이 명시적으로
 // true인 것만 통과시키도록 바뀌었다(이 함수 자체는 그대로, 호출부의 판정 기준만 바뀜).
-const MODEL = "claude-haiku-5-5";
+import { runTextLlm } from "./workersAiText.js";
 
 // 제목만 주면("수원 삼성 명가 재건... 강준혁, 이정효 품으로 향한다"처럼 "축구"/"이적" 같은 명시적
 // 단어 없이 비유적으로 쓴 국내 매체 제목) 작은 모델이 축구 기사인지 확신 못해 false로 잘못
@@ -55,31 +55,8 @@ function parseResponse(text, count) {
 // items: 판정할 아이템 배열({title}). 반환값은 items와 같은 길이의 boolean(또는 null=판단불가)
 // 배열이거나, 전체 실패 시 null.
 export async function filterFootballTopicWithLlm(env, items) {
-  if (!env.ANTHROPIC_API_KEY || !items.length) return null;
-
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 1500,
-        messages: [{ role: "user", content: buildPrompt(items) }],
-      }),
-    });
-    if (!res.ok) {
-      console.error("football topic filter LLM failed:", res.status, await res.text().catch(() => ""));
-      return null;
-    }
-    const data = await res.json();
-    const text = (data.content || []).map((c) => c.text || "").join("");
-    return parseResponse(text, items.length);
-  } catch (err) {
-    console.error("football topic filter LLM error:", err);
-    return null;
-  }
+  if (!items.length) return null;
+  const text = await runTextLlm(env, buildPrompt(items), { maxTokens: 1500 });
+  if (!text) return null;
+  return parseResponse(text, items.length);
 }

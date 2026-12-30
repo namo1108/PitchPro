@@ -12,7 +12,7 @@
 // 안 걸러지는 문제가 있었다(2026-12-08, 배포 후 첫 사이클에 "정정용" 중복 5개가 그대로 남은 걸로
 // 확인). 중복이 "있는" 그룹(2개 이상)만 답하게 바꿔서 - 보통 전체 중 한두 묶음뿐이라 응답이 훨씬
 // 짧고 실패할 여지가 적다 - 언급 안 된 번호는 전부 "중복 없음"으로 간주한다.
-const MODEL = "claude-haiku-5-5";
+import { runTextLlm } from "./workersAiText.js";
 
 function buildPrompt(items) {
   const list = items.map((n, i) => `${i}. ${n.title}`).join("\n");
@@ -54,31 +54,8 @@ function parseResponse(text, count) {
 // 언급 안 된 인덱스는 전부 중복 없음)이거나, 호출 자체가 실패하면 null(호출부가 "그룹핑 없음 =
 // 전부 유지"로 처리).
 export async function clusterDuplicateStoriesWithLlm(env, items) {
-  if (!env.ANTHROPIC_API_KEY || items.length < 2) return null;
-
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 2000,
-        messages: [{ role: "user", content: buildPrompt(items) }],
-      }),
-    });
-    if (!res.ok) {
-      console.error("duplicate story cluster LLM failed:", res.status, await res.text().catch(() => ""));
-      return null;
-    }
-    const data = await res.json();
-    const text = (data.content || []).map((c) => c.text || "").join("");
-    return parseResponse(text, items.length);
-  } catch (err) {
-    console.error("duplicate story cluster LLM error:", err);
-    return null;
-  }
+  if (items.length < 2) return null;
+  const text = await runTextLlm(env, buildPrompt(items), { maxTokens: 2000 });
+  if (!text) return null;
+  return parseResponse(text, items.length);
 }

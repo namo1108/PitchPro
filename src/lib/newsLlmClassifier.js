@@ -6,8 +6,8 @@
 // (refreshNews.js)가 기존 키워드 분류로 조용히 대체하게 한다 - 이 기능 하나 때문에 뉴스 탭 자체가
 // 안 뜨는 일은 없어야 한다.
 import { leagueCodeOptions } from "./newsClassifier.js";
+import { runTextLlm } from "./workersAiText.js";
 
-const MODEL = "claude-haiku-5-5";
 const MAX_DESCRIPTION_CHARS = 160;
 
 function buildPrompt(items) {
@@ -61,31 +61,8 @@ function parseResponse(text, count) {
 // items: 분류할 뉴스 아이템 배열({title, description}). 반환값은 items와 같은 길이의
 // 리그 코드(또는 null) 배열이거나, 전체 실패 시 null.
 export async function classifyNewsWithLlm(env, items) {
-  if (!env.ANTHROPIC_API_KEY || !items.length) return null;
-
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 2000,
-        messages: [{ role: "user", content: buildPrompt(items) }],
-      }),
-    });
-    if (!res.ok) {
-      console.error("news LLM classify failed:", res.status, await res.text().catch(() => ""));
-      return null;
-    }
-    const data = await res.json();
-    const text = (data.content || []).map((c) => c.text || "").join("");
-    return parseResponse(text, items.length);
-  } catch (err) {
-    console.error("news LLM classify error:", err);
-    return null;
-  }
+  if (!items.length) return null;
+  const text = await runTextLlm(env, buildPrompt(items), { maxTokens: 2000 });
+  if (!text) return null;
+  return parseResponse(text, items.length);
 }

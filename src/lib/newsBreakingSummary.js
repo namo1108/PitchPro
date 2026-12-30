@@ -5,7 +5,8 @@
 // 불러도 비용 부담이 적다. API 키가 없거나 호출/파싱이 실패하면 null을 돌려줘서, 호출부
 // (refreshNews.js)가 원래 제목을 그대로 보여주게 한다 - 이 기능 하나 때문에 속보 팝업 자체가 안
 // 뜨는 일은 없어야 한다.
-const MODEL = "claude-haiku-5-5";
+import { runTextLlm } from "./workersAiText.js";
+
 const MAX_DESCRIPTION_CHARS = 500;
 
 function buildPrompt(items) {
@@ -46,31 +47,8 @@ function parseResponse(text, count) {
 // items: 요약할 속보 아이템 배열({title, description}). 반환값은 items와 같은 길이의
 // 요약 문자열(또는 null) 배열이거나, 전체 실패 시 null.
 export async function summarizeBreakingNewsWithLlm(env, items) {
-  if (!env.ANTHROPIC_API_KEY || !items.length) return null;
-
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 1500,
-        messages: [{ role: "user", content: buildPrompt(items) }],
-      }),
-    });
-    if (!res.ok) {
-      console.error("breaking news LLM summarize failed:", res.status, await res.text().catch(() => ""));
-      return null;
-    }
-    const data = await res.json();
-    const text = (data.content || []).map((c) => c.text || "").join("");
-    return parseResponse(text, items.length);
-  } catch (err) {
-    console.error("breaking news LLM summarize error:", err);
-    return null;
-  }
+  if (!items.length) return null;
+  const text = await runTextLlm(env, buildPrompt(items), { maxTokens: 1500 });
+  if (!text) return null;
+  return parseResponse(text, items.length);
 }
