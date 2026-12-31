@@ -982,6 +982,66 @@ function startCarouselTimer() {
   carouselTimer = setInterval(() => goToCarouselSlide(carouselState.index + 1, false), 5000);
 }
 
+// "슬라이딩만 있어서 보기가 힘들다"는 요청(2026-12-31) - 5초 자동 넘김 말고 직접 좌우로 밀어서도
+// 넘길 수 있게 포인터 드래그를 추가한다. 드래그 중엔 transition을 꺼서 손가락/마우스를 그대로
+// 따라가게 하고, 뗄 때 충분히 밀었으면(SWIPE_THRESHOLD_PX) 다음/이전 슬라이드로, 아니면 제자리로
+// 되돌린다. 드래그였는지(moved)를 기억해뒀다가 카드 자체의 클릭(경기 상세 이동)을 캡처 단계에서
+// 막아야 한다 - 안 그러면 밀기만 해도 바로 경기 상세로 들어가 버린다.
+const SWIPE_THRESHOLD_PX = 40;
+
+function attachCarouselSwipe(wrap, track) {
+  let dragging = false;
+  let moved = false;
+  let startX = 0;
+  let deltaX = 0;
+
+  function onPointerDown(e) {
+    if (!carouselState || carouselState.items.length <= 1) return;
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    deltaX = 0;
+    track.style.transition = "none";
+    track.setPointerCapture?.(e.pointerId);
+  }
+
+  function onPointerMove(e) {
+    if (!dragging) return;
+    deltaX = e.clientX - startX;
+    if (Math.abs(deltaX) > 5) moved = true;
+    const percent = (deltaX / wrap.clientWidth) * 100;
+    track.style.transform = `translateX(${-carouselState.index * 100 + percent}%)`;
+  }
+
+  function onPointerUp() {
+    if (!dragging) return;
+    dragging = false;
+    track.style.transition = "";
+    if (Math.abs(deltaX) > SWIPE_THRESHOLD_PX) {
+      goToCarouselSlide(carouselState.index + (deltaX < 0 ? 1 : -1), true);
+    } else {
+      goToCarouselSlide(carouselState.index, false);
+    }
+  }
+
+  track.style.touchAction = "pan-y";
+  track.addEventListener("dragstart", (e) => e.preventDefault()); // 카드 안 엠블럼 이미지의 네이티브 드래그가 스와이프를 방해하지 않게 막는다
+  track.addEventListener("pointerdown", onPointerDown);
+  track.addEventListener("pointermove", onPointerMove);
+  track.addEventListener("pointerup", onPointerUp);
+  track.addEventListener("pointercancel", onPointerUp);
+  track.addEventListener(
+    "click",
+    (e) => {
+      if (moved) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    },
+    true
+  );
+}
+
 function renderFeaturedCarousel(items) {
   const wrap = document.createElement("div");
   wrap.className = "hero-carousel";
@@ -990,6 +1050,7 @@ function renderFeaturedCarousel(items) {
   track.className = "hero-carousel-track";
   items.forEach((m) => track.appendChild(renderHeroCard(m)));
   wrap.appendChild(track);
+  attachCarouselSwipe(wrap, track);
 
   let dotsWrap = null;
   if (items.length > 1) {
@@ -1042,8 +1103,10 @@ function renderMatches(matches) {
   el.matchesList.innerHTML = "";
 
   const featuredMatches = pickFeaturedMatches(matches, []);
-  const featuredIds = new Set(featuredMatches.map((m) => m.id));
-  const rest = featuredMatches.length ? matches.filter((m) => !featuredIds.has(m.id)) : matches;
+  // 예전엔 주요 경기 캐러셀에 뽑힌 경기를 아래 리그별 목록에서 뺐는데, 그러면 캐러셀 밖에서는 그
+  // 경기를 아예 못 찾아서 "아래 리그에도 경기는 표기해줘" 요청(2026-12-31) - 캐러셀은 "눈에 띄게
+  // 한 번 더 보여주는 요약"일 뿐 아래 목록에서 뺄 이유가 없어서 그대로 둔다.
+  const rest = matches;
 
   if (featuredMatches.length) {
     const section = document.createElement("div");

@@ -883,6 +883,11 @@ html[data-toss-app] .content {
 .hero-carousel-track {
   display: flex;
   transition: transform 0.4s var(--ease, ease);
+  cursor: grab;
+}
+
+.hero-carousel-track:active {
+  cursor: grabbing;
 }
 
 .hero-carousel-track > .hero-match-card {
