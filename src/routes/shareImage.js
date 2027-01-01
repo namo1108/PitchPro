@@ -18,14 +18,6 @@ async function findMatch(env, matchId) {
   return (blob?.matches || []).find((m) => String(m.id) === String(matchId)) || null;
 }
 
-// 득점자 목록은 공짜로 덧붙이는 보너스다 - 최근에 누군가 이 경기 상세를 열어봐서 detail 캐시
-// (routes/matchDetail.js)가 남아있으면 그대로 재사용하고, 없으면 API를 추가로 부르지 않고 그냥
-// 스코어만 있는 카드로 나간다(공유 버튼 클릭 한 번 때문에 매치 상세 전체를 다시 조회할 정도는 아님).
-async function findCachedGoalEvents(env, matchId) {
-  const detail = await getJSON(env, `${KV_KEYS.detailPrefix}${matchId}`);
-  return detail?.goalEvents || [];
-}
-
 function predictionLabelFor(record, home, away) {
   if (!record) return null;
   if (!record.resolved) return `내 예측 ${record.homeGuess}-${record.awayGuess}`;
@@ -34,10 +26,78 @@ function predictionLabelFor(record, home, away) {
   return `내 예측 ${record.homeGuess}-${record.awayGuess} ${exact ? "· 정확히 적중! 🎯" : correct ? "· 결과 적중" : "· 빗나감"}`;
 }
 
+// 매치데이 원탭 공유 카드 - 예정 경기 공유(2027-01 지시서)용. 예정 경기는 아직 승부 결과가 없어서
+// predictionLabelFor(적중 여부 포함)를 그대로 못 쓰고, 내가 입력해둔 예측 스코어만 보여준다.
+function pendingPredictionLabel(record) {
+  if (!record) return null;
+  return `내 예측 ${record.homeGuess}-${record.awayGuess}`;
+}
+
+function formatKickoffLabel(utcDate) {
+  if (!utcDate) return null;
+  return new Date(utcDate).toLocaleString("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+// 경기 상세를 열어본 적 있어서 detail 캐시(matchDetail.js buildMatchDetail가 통째로 저장해둔 match
+// 객체)가 남아있으면 거기 붙어있는 statistics(팀별 xg/shotsTotal)까지 재사용한다 - 공유 버튼 클릭
+// 한 번 때문에 API-Football을 추가로 부르진 않으니, 아무도 상세를 안 열어본 경기는 조용히 생략된다.
+function shotXgSummaryLabel(detail, homeTeamId, awayTeamId) {
+  const stats = detail?.statistics;
+  if (!stats || stats.length < 2) return null;
+  const home = stats.find((s) => s.teamId === String(homeTeamId))?.stats;
+  const away = stats.find((s) => s.teamId === String(awayTeamId))?.stats;
+  if (!home || !away) return null;
+
+  const parts = [];
+  if (home.shotsTotal != null || away.shotsTotal != null) {
+    parts.push(`슈팅 ${home.shotsTotal ?? "-"} : ${away.shotsTotal ?? "-"}`);
+  }
+  if (home.xg != null || away.xg != null) {
+    parts.push(`xG ${Number(home.xg ?? 0).toFixed(2)} : ${Number(away.xg ?? 0).toFixed(2)}`);
+  }
+  return parts.length ? parts.join("  ·  ") : null;
+}
+
 export async function handleMatchShareImage(request, env, matchId) {
   try {
+    const url = new URL(request.url);
+    const mode = url.searchParams.get("mode") === "pre" ? "pre" : "post";
+
     const match = await findMatch(env, matchId);
     if (!match) return new Response(null, { status: 404 });
+
+    const user = await getAuthedUser(request, env);
+
+    // ?mode=pre - 아직 스코어가 없는 예정 경기도 "대진표 예고" 카드로 공유할 수 있게 한다(2027-01
+    // 지시서). 프론트는 킥오프 전 경기 상세에서만 이 모드로 버튼을 연결하지만, 여기서도 스코어 유무로
+    // 다시 분기하지 않고 요청받은 모드를 그대로 따른다 - 쿼리스트링을 직접 조작해도 예고 카드를
+    // 만드는 것 자체는 위험하지 않다.
+    if (mode === "pre") {
+      let predictionLabel = null;
+      if (user) {
+        const record = await getJSON(env, `${KV_KEYS.predictionPrefix}${user.username}:${matchId}`);
+        predictionLabel = pendingPredictionLabel(record);
+      }
+
+      const png = await renderShareCardImage(env, {
+        mode: "pre",
+        competitionName: match.competition?.name,
+        homeTeam: match.homeTeam.shortName || match.homeTeam.name,
+        homeCrestUrl: match.homeTeam.crest,
+        awayTeam: match.awayTeam.shortName || match.awayTeam.name,
+        awayCrestUrl: match.awayTeam.crest,
+        kickoffLabel: formatKickoffLabel(match.utcDate),
+        predictionLabel,
+      });
+      return new Response(png, { headers: PNG_HEADERS });
+    }
 
     const home = match.score?.fullTime?.home;
     const away = match.score?.fullTime?.away;
@@ -45,9 +105,11 @@ export async function handleMatchShareImage(request, env, matchId) {
       return new Response(null, { status: 404 });
     }
 
-    const [goalEvents, user] = await Promise.all([findCachedGoalEvents(env, matchId), getAuthedUser(request, env)]);
+    const detail = await getJSON(env, `${KV_KEYS.detailPrefix}${matchId}`);
+    const goalEvents = detail?.goalEvents || [];
     const homeScorers = goalEvents.filter((g) => g.teamId === String(match.homeTeam.id));
     const awayScorers = goalEvents.filter((g) => g.teamId === String(match.awayTeam.id));
+    const shotXgLabel = shotXgSummaryLabel(detail, match.homeTeam.id, match.awayTeam.id);
 
     let predictionLabel = null;
     if (user) {
@@ -56,6 +118,7 @@ export async function handleMatchShareImage(request, env, matchId) {
     }
 
     const png = await renderShareCardImage(env, {
+      mode: "post",
       competitionName: match.competition?.name,
       homeTeam: match.homeTeam.shortName || match.homeTeam.name,
       homeCrestUrl: match.homeTeam.crest,
@@ -67,6 +130,7 @@ export async function handleMatchShareImage(request, env, matchId) {
       homeScorers,
       awayScorers,
       predictionLabel,
+      shotXgLabel,
     });
 
     const isLive = match.status === "IN_PLAY" || match.status === "PAUSED";

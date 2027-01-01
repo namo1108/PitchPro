@@ -129,6 +129,17 @@
       <!-- 이적시장 -->
       <section id="view-transfers" class="view">
         <h2 class="section-title">이적시장</h2>
+        <div id="transfers-recent-wrap" class="transfer-recent-wrap" style="display: none;">
+          <h3 class="transfer-recent-title">최근 주요 이적</h3>
+          <div id="transfers-recent-scroll" class="transfer-recent-scroll"></div>
+        </div>
+        <div id="transfers-filter-bar" class="filter-chip-row">
+          <button type="button" class="filter-chip active" data-filter="all">전체</button>
+          <button type="button" class="filter-chip" data-filter="fee">이적료 있음</button>
+          <button type="button" class="filter-chip" data-filter="free">자유계약</button>
+          <button type="button" class="filter-chip" data-filter="loan">임대</button>
+          <button type="button" class="filter-chip filter-chip-favorite" data-filter="favorites">관심팀만 ★</button>
+        </div>
         <div id="transfers-list" class="league-list">
           <div class="loading">이적 소식을 불러오는 중...</div>
         </div>

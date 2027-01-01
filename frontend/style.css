@@ -469,11 +469,13 @@ body {
   letter-spacing: 0.02em;
 }
 
-/* 헤더 로고 - 문자 배지(P) 대신 실제 앱 아이콘 이미지를 쓴다(2027-01 홈 화면 리디자인 지시서). */
+/* 헤더 로고 - 문자 배지(P) 대신 실제 앱 아이콘 이미지를 쓴다(2027-01 홈 화면 리디자인 지시서).
+   사용자가 스크린샷에서 너무 작다고 지적(2027-01-02)해서 36px로 키움(.topbar는 고정 높이가
+   없어서 안전). */
 .brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 11px;
+  width: 36px;
+  height: 36px;
+  border-radius: 13px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   object-fit: cover;
 }
@@ -1396,6 +1398,13 @@ body {
   gap: 6px;
 }
 
+/* 히어로 카드는 이 클래스를 같이 쓰지만(.hero-match-top-right 안) 자리가 따로 있어서(상태 텍스트와
+   같은 줄) 겹쳐 띄울 필요가 없다 - 위 절대 배치를 취소하고 원래 플렉스 아이템으로 되돌린다. 안 그러면
+   예정 경기 킥오프 시각 텍스트와 알림벨이 카드 우상단에서 서로 겹쳐 보인다(2027-01-02 제보로 발견). */
+.hero-match-top-right .match-row-actions {
+  position: static;
+}
+
 
 .match-row:last-child {
   border-bottom: none;
@@ -2113,7 +2122,7 @@ body {
 }
 
 .transfer-team-body {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg-card);
 }
 
 .transfer-teams-wrap {
@@ -2121,6 +2130,134 @@ body {
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--bg-elevated);
+}
+
+/* 이적료/자유계약/임대 배지(2027-01 지시서 - 자유계약 초록/임대 시안/이적료 골드로 구분) */
+.transfer-fee-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.transfer-fee-badge.free {
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--accent);
+}
+.transfer-fee-badge.loan {
+  background: rgba(var(--accent-2-rgb), 0.16);
+  color: var(--accent-2);
+}
+.transfer-fee-badge.fee {
+  background: rgba(255, 209, 102, 0.18);
+  color: #ffd166;
+}
+.transfer-fee-badge.other {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+
+/* 필터 칩 바(2027-01 지시서) - 이적시장/슈팅맵 공용 */
+.filter-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.filter-chip {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.filter-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #04150d;
+}
+.filter-chip-favorite.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #241a00;
+}
+
+/* "최근 주요 이적" 가로 스크롤 요약(2027-01 지시서) */
+.transfer-recent-wrap {
+  margin-bottom: 14px;
+}
+.transfer-recent-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-secondary);
+  margin: 0 0 8px;
+}
+.transfer-recent-scroll {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.transfer-recent-scroll::-webkit-scrollbar {
+  display: none;
+}
+.transfer-recent-card {
+  flex: 0 0 auto;
+  width: 112px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  text-align: center;
+  cursor: pointer;
+}
+.transfer-recent-photo {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-card-hover);
+  margin: 0 auto 6px;
+  display: block;
+}
+.transfer-recent-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.transfer-recent-move {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+.transfer-recent-crest {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #eef2ef;
+}
+.transfer-recent-arrow {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.transfer-recent-fee {
+  margin-top: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffd166;
 }
 
 .standings-table-wrap {
@@ -2837,6 +2974,46 @@ table.standings-table {
   color: var(--text-primary);
 }
 
+/* 슈팅맵 Pro 업그레이드(2027-01 지시서) - 필터 결과에 맞춰 실시간 갱신되는 홈/원정 슈팅 수 + xG 배너 */
+.shot-map-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 2px 0 8px;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.shot-summary-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+}
+.shot-summary-side.away {
+  align-items: center;
+}
+.shot-summary-count {
+  font-family: "Barlow Condensed", "Segoe UI", sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1;
+}
+.shot-summary-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.shot-summary-vs {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
 .shot-map-svg {
   display: block;
   width: 100%;
@@ -2856,6 +3033,7 @@ table.standings-table {
 }
 
 .shot-dot-g.selected .shot-dot-ring {
+  stroke: #fff;
   stroke-width: 1;
 }
 

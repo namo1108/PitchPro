@@ -2160,6 +2160,22 @@ function sortedShots(shotMap) {
   return [...shotMap].sort((a, b) => parseShotMinute(a.minute) - parseShotMinute(b.minute));
 }
 
+// 슈팅맵 Pro 업그레이드(2027-01 지시서) - "전반/후반" 구분은 추가시간(45+2')도 그 반에 속한 걸로
+// 본다(실제 축구 규칙과 동일) - parseShotMinute의 소수점 보정값(0.x)까지 반영해 ≤45로 끊으면 45+2'가
+// 46.2로 계산돼 후반으로 잘못 분류되니, 정수 본대(+ 앞쪽) 분만 따로 뽑아서 비교한다.
+function shotHalf(raw) {
+  const match = /^(\d+)/.exec(raw || "");
+  const base = match ? Number(match[1]) : 999;
+  return base <= 45 ? "first" : "second";
+}
+
+function shotMatchesFilter(s, filter) {
+  if (filter.half !== "all" && shotHalf(s.minute) !== filter.half) return false;
+  if (filter.outcome === "goal" && s.outcome !== "goal") return false;
+  if (filter.outcome === "onTarget" && s.outcome !== "goal" && s.outcome !== "saved") return false;
+  return true;
+}
+
 // 365scores 공식 CDN - 실측으로 확인(athleteId만 있으면 버전 번호 없이도 200으로 응답, 없는
 // 선수는 404). 깨지면 onerror로 이니셜 아이콘으로 대체한다.
 function athletePhotoUrl(athleteId) {
@@ -2225,11 +2241,8 @@ function shotGoalMouthSvg(s) {
 
 function renderShotMap(m) {
   if (!m.shotMap || !m.shotMap.length) return "";
-  const colors = dominanceTeamColors(m);
   const homeName = m.homeTeam.shortName || m.homeTeam.name;
   const awayName = m.awayTeam.shortName || m.awayTeam.name;
-  const shots = sortedShots(m.shotMap);
-  const dots = shots.map((s, i) => shotDotSvg(s, i, colors, m)).join("");
   const legend = Object.entries(SHOT_OUTCOME_STYLE)
     .filter(([key]) => key !== "other")
     .map(([key, s]) => `<span class="shot-map-legend-item ${s.cls}"><i></i>${s.label}</span>`)
@@ -2239,13 +2252,24 @@ function renderShotMap(m) {
     <div class="team-section shot-map-section">
       <h3 class="team-section-title">슈팅맵</h3>
       <p class="shot-map-desc">두 팀이 실제로 슈팅한 위치를 피치에 모아서 표시해요. <b>테두리 색</b>은 팀(아래 선수단 이름 참고), <b>안쪽 색</b>은 슈팅 결과(아래 범례)예요. 점을 눌러보면 그 슈팅만 자세히 볼 수 있어요.</p>
+      <div class="filter-chip-row" data-shot-half-filter>
+        <button type="button" class="filter-chip active" data-half="all">전 경기</button>
+        <button type="button" class="filter-chip" data-half="first">전반</button>
+        <button type="button" class="filter-chip" data-half="second">후반</button>
+      </div>
+      <div class="filter-chip-row" data-shot-outcome-filter>
+        <button type="button" class="filter-chip active" data-outcome="all">전체</button>
+        <button type="button" class="filter-chip" data-outcome="goal">득점만</button>
+        <button type="button" class="filter-chip" data-outcome="onTarget">유효슈팅만</button>
+      </div>
+      <div class="shot-map-summary" data-shot-summary></div>
       <div class="lp2-pitch-tags">
         <span class="lp2-pitch-tag home">${crestImg(m.homeTeam, "team-crest")}${escapeHtml(homeName)}</span>
         <span class="lp2-pitch-tag away">${escapeHtml(awayName)}${crestImg(m.awayTeam, "team-crest")}</span>
       </div>
       <svg viewBox="0 0 105 68" class="shot-map-svg" preserveAspectRatio="xMidYMid meet">
         ${shotPitchLinesSvg()}
-        ${dots}
+        <g data-shot-dots></g>
       </svg>
       <div class="shot-map-legend">${legend}</div>
       <div class="shot-detail" data-shot-detail>
@@ -2268,19 +2292,52 @@ function renderShotMap(m) {
   `;
 }
 
+// 필터 결과에 맞춰 실시간으로 갱신되는 홈/원정 슈팅 수 + xG 합계 배너(2027-01 지시서). xG는 위
+// threeSixtyFiveMatchCenter.js fetch365ShotMap이 항상 숫자(없으면 0)로 채워서 내려주므로 따로
+// "데이터 있을 때만" 분기할 필요가 없다 - 데이터가 원래 부실한 리그는 그냥 전부 0으로 합산된다.
+function shotSummaryHtml(shots, m) {
+  const homeShots = shots.filter((s) => s.teamId === m.homeTeam.id);
+  const awayShots = shots.filter((s) => s.teamId === m.awayTeam.id);
+  const homeXg = homeShots.reduce((sum, s) => sum + (s.xg || 0), 0);
+  const awayXg = awayShots.reduce((sum, s) => sum + (s.xg || 0), 0);
+  return `
+    <div class="shot-summary-side home">
+      <span class="shot-summary-count">${homeShots.length}</span>
+      <span class="shot-summary-label">슈팅 · xG ${homeXg.toFixed(2)}</span>
+    </div>
+    <div class="shot-summary-vs">vs</div>
+    <div class="shot-summary-side away">
+      <span class="shot-summary-count">${awayShots.length}</span>
+      <span class="shot-summary-label">슈팅 · xG ${awayXg.toFixed(2)}</span>
+    </div>
+  `;
+}
+
 // 슈팅맵은 피치 위 점(data-shot-index)과 아래 상세 카드(선수 사진/골문 미니뷰/이전·다음 버튼)가
 // 서로 연동돼야 해서, 다른 DOM 패치 함수들(patchFallbackTeamColors 등)과 같은 자리에서 마운트 후
 // 호출한다. m.shotMap이 없으면(비지원 리그 등) 섹션 자체가 안 그려지니 조용히 리턴.
+//
+// 슈팅맵 Pro 업그레이드(2027-01 지시서) - 전반/후반·전체/득점만/유효슈팅만 필터 칩이 추가되면서
+// "지금 화면에 보이는 슈팅 목록"(shots)이 필터가 바뀔 때마다 통째로 달라진다. data-shot-index는
+// 항상 "이번에 필터링된 목록 안에서의 위치"를 가리키므로, dot을 다시 그릴 때마다 이전/다음 버튼이
+// 보는 shots 변수도 같이 교체한다(클로저 변수를 재할당하는 방식 - 매번 wireShotMap을 다시 부르지
+// 않고도 필터만 바꿔 다시 그릴 수 있게).
 function wireShotMap(root, m) {
   if (!m.shotMap || !m.shotMap.length) return;
   const section = root.querySelector(".shot-map-section");
   const detailEl = section?.querySelector("[data-shot-detail]");
-  if (!section || !detailEl) return;
+  const dotsLayer = section?.querySelector("[data-shot-dots]");
+  const summaryEl = section?.querySelector("[data-shot-summary]");
+  if (!section || !detailEl || !dotsLayer || !summaryEl) return;
 
-  const shots = sortedShots(m.shotMap);
+  const colors = dominanceTeamColors(m);
+  const allShots = sortedShots(m.shotMap);
+  const filterState = { half: "all", outcome: "all" };
+  let shots = allShots;
   let current = 0;
 
   function show(idx) {
+    if (!shots.length) return;
     current = ((idx % shots.length) + shots.length) % shots.length;
     const s = shots[current];
     const isHome = s.teamId === m.homeTeam.id;
@@ -2308,18 +2365,43 @@ function wireShotMap(root, m) {
         ? shotGoalMouthSvg(s)
         : `<div class="shot-detail-goal-empty">${escapeHtml(s.goalDescription || style.label)}</div>`;
 
-    section.querySelectorAll(".shot-dot-g").forEach((g) => {
+    dotsLayer.querySelectorAll(".shot-dot-g").forEach((g) => {
       g.classList.toggle("selected", Number(g.dataset.shotIndex) === current);
     });
   }
 
-  section.querySelectorAll(".shot-dot-g").forEach((g) => {
-    g.addEventListener("click", () => show(Number(g.dataset.shotIndex)));
+  // 필터 칩을 누를 때마다 dot/요약 배너를 통째로 다시 그린다 - 개수가 많아야 수십 개라 매번 innerHTML을
+  // 갈아끼워도 체감 지연이 없다.
+  function renderDots() {
+    shots = allShots.filter((s) => shotMatchesFilter(s, filterState));
+    dotsLayer.innerHTML = shots.map((s, i) => shotDotSvg(s, i, colors, m)).join("");
+    summaryEl.innerHTML = shotSummaryHtml(shots, m);
+    dotsLayer.querySelectorAll(".shot-dot-g").forEach((g) => {
+      g.addEventListener("click", () => show(Number(g.dataset.shotIndex)));
+    });
+    detailEl.style.display = shots.length ? "" : "none";
+    if (shots.length) show(0);
+  }
+
+  section.querySelectorAll("[data-shot-half-filter] [data-half]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filterState.half = btn.dataset.half;
+      section.querySelectorAll("[data-shot-half-filter] [data-half]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderDots();
+    });
   });
+  section.querySelectorAll("[data-shot-outcome-filter] [data-outcome]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filterState.outcome = btn.dataset.outcome;
+      section.querySelectorAll("[data-shot-outcome-filter] [data-outcome]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderDots();
+    });
+  });
+
   detailEl.querySelector(".shot-detail-prev").addEventListener("click", () => show(current - 1));
   detailEl.querySelector(".shot-detail-next").addEventListener("click", () => show(current + 1));
 
-  show(0);
+  renderDots();
 }
 
 function renderStatistics(m) {
@@ -3242,13 +3324,13 @@ function renderPrediction(status, m) {
 // 바로 블로그/SNS에 보낼 수 있게 하고, 지원 안 하는 환경(대부분의 데스크톱 브라우저)에서는 새 탭에
 // 열어서 길게 눌러 저장/공유하게 한다. 로그인했으면 토큰을 같이 보내 내 예측 결과도 카드에 얹는다
 // (<img> 태그로는 Authorization 헤더를 못 보내서 fetch로 받아와 blob으로 바꾼 뒤 보여준다).
-async function shareMatchCard(matchId, btn) {
+async function shareMatchCard(matchId, btn, mode = "post") {
   const originalText = btn.textContent;
   btn.disabled = true;
   btn.textContent = "카드 만드는 중...";
   try {
     const token = getToken();
-    const res = await fetch(`${API}/share/match/${matchId}.png`, {
+    const res = await fetch(`${API}/share/match/${matchId}.png?mode=${mode}`, {
       headers: token ? { authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) throw new Error("아직 결과 카드를 만들 수 없는 경기예요.");
@@ -3438,12 +3520,18 @@ function renderMatchDetail(m) {
     <div class="team-section prediction-widget" id="prediction-widget"></div>
 
     ${
-      m.broadcastUrl || m.ticketUrl || hasScore
+      m.broadcastUrl || m.ticketUrl || hasScore || isUpcoming
         ? `
       <div class="detail-actions">
         ${m.broadcastUrl ? `<a class="detail-action-btn" href="${m.broadcastUrl}" target="_blank" rel="noopener">📺 ${m.broadcastProvider}에서 중계 보기</a>` : ""}
         ${m.ticketUrl ? `<a class="detail-action-btn" href="${m.ticketUrl}" target="_blank" rel="noopener"><img class="detail-action-icon" src="/img/ticket-icon.png" alt="" />티켓 예매하기</a>` : ""}
-        ${hasScore ? `<button type="button" class="detail-action-btn" id="match-share-btn">📤 결과 카드 공유하기</button>` : ""}
+        ${
+          hasScore
+            ? `<button type="button" class="detail-action-btn" id="match-share-btn" data-share-mode="post">📤 결과 카드 공유하기</button>`
+            : isUpcoming
+            ? `<button type="button" class="detail-action-btn" id="match-share-btn" data-share-mode="pre">📤 경기 카드 공유하기</button>`
+            : ""
+        }
       </div>
     `
         : ""
@@ -3481,7 +3569,9 @@ function renderMatchDetail(m) {
     teamEl.addEventListener("click", () => goToTeam(teamEl.dataset.teamId, teamHintFromElement(teamEl)));
   });
 
-  document.getElementById("match-share-btn")?.addEventListener("click", (e) => shareMatchCard(m.id, e.currentTarget));
+  document
+    .getElementById("match-share-btn")
+    ?.addEventListener("click", (e) => shareMatchCard(m.id, e.currentTarget, e.currentTarget.dataset.shareMode));
 
   el.detailContent.querySelectorAll(".pitch-photo-ring[data-player-id], .pitch-bench-player[data-player-id]").forEach((dotEl) => {
     dotEl.addEventListener("click", () => goToPlayer(dotEl.dataset.playerId, playerHintFromElement(dotEl)));

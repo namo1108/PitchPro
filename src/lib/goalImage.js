@@ -230,29 +230,67 @@ export async function renderMatchStatusImage(
 // "공유용 결과 카드"(2026-11-10 추가) - 골 알림 카드와 같은 satori+resvg 파이프라인을 재사용하되,
 // 더 큰 캔버스에 득점자 목록 + 내 승부예측까지 한 장에 담는다. 알림 이미지들과 달리 쿼리스트링이
 // 아니라 matchId로 서버에서 데이터를 직접 조회해 만든다(routes/shareImage.js).
+//
+// 매치데이 원탭 공유 카드 "시안 B"(2027-01 지시서) - 프론트 홈 화면 매트 리디자인과 같은 배경색
+// (#0a120f)으로 통일하고, 예정 경기(mode="pre")는 초록 테두리 대신 시안(#00d4ff) 테두리로 구분해서
+// 결과 카드와 예고 카드를 한눈에 구별할 수 있게 한다. 이 카드 전용 배경이라 CARD_STYLE_BASE(골/상태
+// 알림 등 다른 카드가 공유하는 어두운 회색 배경)는 그대로 두고 이 함수에서만 덮어쓴다.
 const SHARE_CARD_WIDTH = 1000;
 const SHARE_CARD_HEIGHT = 560;
+const SHARE_CARD_BG = "linear-gradient(135deg, #0a120f 0%, #0a120f 55%, #0f1915 100%)";
+const SHARE_BORDER_COLOR = { pre: "#00d4ff", post: ACCENT };
 
 function scorerLine(g, align) {
   return {
     type: "div",
     props: {
       style: { display: "flex", fontSize: 20, color: "#c8cfcb", justifyContent: align === "right" ? "flex-end" : "flex-start", gap: 6 },
-      children: `⚽ ${g.scorer}${g.ownGoal ? "(자책)" : ""} ${g.minute}'`,
+      // Pretendard 폰트엔 컬러 이모지 글리프가 없어서 satori+resvg 렌더링에선 "⚽"가 네모 박스(tofu)로
+      // 나온다(2027-01 공유 카드 프리뷰에서 발견 - 공유 카드 기능 자체는 이전부터 있었지만 실제
+      // 렌더링 결과를 이미지로 직접 본 건 이번이 처음이라 뒤늦게 발견됨) - 점 기호로 대체.
+      children: `• ${g.scorer}${g.ownGoal ? "(자책)" : ""} ${g.minute}'`,
     },
   };
 }
 
 export async function renderShareCardImage(
   env,
-  { competitionName, homeTeam, homeCrestUrl, awayTeam, awayCrestUrl, homeScore, awayScore, statusLabel, homeScorers = [], awayScorers = [], predictionLabel }
+  {
+    mode = "post",
+    competitionName,
+    homeTeam,
+    homeCrestUrl,
+    awayTeam,
+    awayCrestUrl,
+    homeScore,
+    awayScore,
+    statusLabel,
+    homeScorers = [],
+    awayScorers = [],
+    predictionLabel,
+    kickoffLabel,
+    shotXgLabel,
+  }
 ) {
   const [homeCrestDataUri, awayCrestDataUri] = await Promise.all([toDataUri(env, homeCrestUrl), toDataUri(env, awayCrestUrl)]);
+  const borderColor = SHARE_BORDER_COLOR[mode] || ACCENT;
+  const hasScore = homeScore != null && awayScore != null;
+
+  const centerChildren = hasScore
+    ? [
+        { type: "div", props: { style: { display: "flex", fontSize: 26, fontWeight: 700, color: borderColor, letterSpacing: 2 }, children: statusLabel || "FT" } },
+        { type: "div", props: { style: { display: "flex", fontSize: 72, fontWeight: 700, color: "#ffffff" }, children: `${homeScore} - ${awayScore}` } },
+      ]
+    : [
+        { type: "div", props: { style: { display: "flex", fontSize: 26, fontWeight: 700, color: borderColor, letterSpacing: 2 }, children: "KICK OFF" } },
+        { type: "div", props: { style: { display: "flex", fontSize: 48, fontWeight: 700, color: "#ffffff" }, children: "VS" } },
+        ...(kickoffLabel ? [{ type: "div", props: { style: { display: "flex", fontSize: 22, color: "#c8cfcb" }, children: kickoffLabel } }] : []),
+      ];
 
   const element = {
     type: "div",
     props: {
-      style: { ...CARD_STYLE_BASE, height: SHARE_CARD_HEIGHT, flexDirection: "column", gap: 20, border: `6px solid ${ACCENT}` },
+      style: { ...CARD_STYLE_BASE, background: SHARE_CARD_BG, height: SHARE_CARD_HEIGHT, flexDirection: "column", gap: 20, border: `6px solid ${borderColor}` },
       children: [
         {
           type: "div",
@@ -271,39 +309,45 @@ export async function renderShareCardImage(
                 type: "div",
                 props: {
                   style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 },
-                  children: [
-                    {
-                      type: "div",
-                      props: {
-                        style: { display: "flex", fontSize: 26, fontWeight: 700, color: ACCENT, letterSpacing: 2 },
-                        children: statusLabel || "FT",
-                      },
-                    },
-                    { type: "div", props: { style: { display: "flex", fontSize: 72, fontWeight: 700, color: "#ffffff" }, children: `${homeScore} - ${awayScore}` } },
-                  ],
+                  children: centerChildren,
                 },
               },
               teamColumn(awayCrestDataUri, awayTeam),
             ],
           },
         },
-        {
-          type: "div",
-          props: {
-            style: { display: "flex", justifyContent: "space-between", padding: "0 20px", gap: 20 },
-            children: [
-              { type: "div", props: { style: { flex: 1, display: "flex", flexDirection: "column", gap: 8 }, children: homeScorers.map((g) => scorerLine(g, "left")) } },
-              { type: "div", props: { style: { flex: 1, display: "flex", flexDirection: "column", gap: 8 }, children: awayScorers.map((g) => scorerLine(g, "right")) } },
-            ],
-          },
-        },
+        ...(hasScore
+          ? [
+              {
+                type: "div",
+                props: {
+                  style: { display: "flex", justifyContent: "space-between", padding: "0 20px", gap: 20 },
+                  children: [
+                    { type: "div", props: { style: { flex: 1, display: "flex", flexDirection: "column", gap: 8 }, children: homeScorers.map((g) => scorerLine(g, "left")) } },
+                    { type: "div", props: { style: { flex: 1, display: "flex", flexDirection: "column", gap: 8 }, children: awayScorers.map((g) => scorerLine(g, "right")) } },
+                  ],
+                },
+              },
+            ]
+          : []),
+        ...(shotXgLabel
+          ? [
+              {
+                type: "div",
+                props: {
+                  style: { display: "flex", justifyContent: "center", fontSize: 18, color: "#9fb0a8" },
+                  children: shotXgLabel,
+                },
+              },
+            ]
+          : []),
         ...(predictionLabel
           ? [
               {
                 type: "div",
                 props: {
                   style: { display: "flex", justifyContent: "center", marginTop: "auto" },
-                  children: pill(predictionLabel, ACCENT),
+                  children: pill(predictionLabel, borderColor),
                 },
               },
             ]
@@ -312,7 +356,7 @@ export async function renderShareCardImage(
           type: "div",
           props: {
             style: { display: "flex", justifyContent: "center", fontSize: 18, color: "#6b7a72", marginTop: predictionLabel ? 0 : "auto" },
-            children: "PITCH PRO",
+            children: "originpitchpro.com",
           },
         },
       ],
