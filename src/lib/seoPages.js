@@ -75,7 +75,7 @@ function pageShell({ title, description, path, bodyHtml }) {
   ${bodyHtml}
   <nav class="seo-footer-nav">
     <a href="/">홈</a> · <a href="/news">뉴스</a> · <a href="/leagues">리그 순위</a> · <a href="/ai-analysis">AI 분석</a> ·
-    <a href="/about">소개</a> · <a href="/terms.html">이용약관</a> · <a href="/privacy.html">개인정보처리방침</a>
+    <a href="/about">소개</a> · <a href="/terms">이용약관</a> · <a href="/privacy">개인정보처리방침</a>
   </nav>
 </body>
 </html>`;
@@ -297,8 +297,8 @@ export async function renderAboutPage() {
       점을 분명히 밝힙니다.</p>
 
       <h2 class="section-title">이용 안내</h2>
-      <p>서비스 이용에 관한 자세한 내용은 <a href="/terms.html">이용약관</a>을, 수집하는 정보에
-      관한 내용은 <a href="/privacy.html">개인정보처리방침</a>을 확인해주세요. 문의사항은
+      <p>서비스 이용에 관한 자세한 내용은 <a href="/terms">이용약관</a>을, 수집하는 정보에
+      관한 내용은 <a href="/privacy">개인정보처리방침</a>을 확인해주세요. 문의사항은
       개인정보처리방침 페이지에 안내된 연락처로 보내주시면 됩니다.</p>
     `;
     return pageShell({
@@ -320,8 +320,8 @@ export async function renderSitemapXml() {
       "/leagues",
       "/ai-analysis",
       "/about",
-      "/terms.html",
-      "/privacy.html",
+      "/terms",
+      "/privacy",
       ...competitions.map((c) => `/leagues/${c.code}`),
     ];
     const urlsXml = paths.map((p) => `<url><loc>${SITE_URL}${p}</loc></url>`).join("");

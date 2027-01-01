@@ -39,7 +39,9 @@ export const COMPETITIONS = [
   // refreshApiFootballStandings.js 참고) - 그만큼 K리그·유럽 5대리그·아시아 대회 등 실제로 보는
   // 대회에 API-Football 분당 한도 여유가 더 간다. 리그 탭/팀 검색/경기 상세는 그대로 동작하고,
   // 갱신 주기만 "조용한 시간대" 취급(최소 1시간에 한 번)으로 느려진다.
-  { code: "BSA", name: "Brasileirão", emblem: "https://media.api-sports.io/football/leagues/71.png", apiFootballLeagueId: 71, apiFootballSeason: 2026, transferWindows: [{ start: "01-01", end: "04-03" }, { start: "07-15", end: "09-18" }], realtime: false },
+  // 2027-01-01 API-Football 직접 조회로 확인 - 브라질은 달력 연도가 곧 시즌이라 1월 말 개막하는
+  // 2027시즌이 이미 "current"로 바뀌어 있었다(2026시즌 그대로 두면 이미 끝난 예전 시즌만 잡힘).
+  { code: "BSA", name: "Brasileirão", emblem: "https://media.api-sports.io/football/leagues/71.png", apiFootballLeagueId: 71, apiFootballSeason: 2027, transferWindows: [{ start: "01-01", end: "04-03" }, { start: "07-15", end: "09-18" }], realtime: false },
   { code: "CL", name: "Champions League", emblem: "https://media.api-sports.io/football/leagues/2.png", apiFootballLeagueId: 2, apiFootballSeason: 2026, hasBracket: true, featured: true },
   { code: "EL", name: "Europa League", emblem: "https://media.api-sports.io/football/leagues/3.png", apiFootballLeagueId: 3, apiFootballSeason: 2026, hasBracket: true, featured: true },
   { code: "ECL", name: "유로파 컨퍼런스리그", emblem: "https://media.api-sports.io/football/leagues/848.png", apiFootballLeagueId: 848, apiFootballSeason: 2026, hasBracket: true, featured: true },
@@ -86,8 +88,10 @@ export const COMPETITIONS = [
   { code: "J3", name: "J3리그", emblem: "https://media.api-sports.io/football/leagues/100.png", apiFootballLeagueId: 100, apiFootballSeason: 2026, transferWindows: [{ start: "01-01", end: "03-01" }, { start: "07-01", end: "08-10" }], realtime: false },
   // featured: true - AI 분석 대상에 추가(2026-10-17 사용자 요청 - 5대리그/챔스/K리그/AFC챔스와
   // 같은 급의 "주요 리그"로 취급해달라는 요청).
-  { code: "MLS", name: "MLS", emblem: "https://media.api-sports.io/football/leagues/253.png", apiFootballLeagueId: 253, apiFootballSeason: 2026, transferWindows: [{ start: "01-20", end: "04-02" }, { start: "07-06", end: "09-09" }], featured: true },
-  { code: "NOR", name: "노르웨이 1부", emblem: "https://media.api-sports.io/football/leagues/103.png", apiFootballLeagueId: 103, apiFootballSeason: 2026, transferWindows: [{ start: "01-01", end: "04-15" }, { start: "07-01", end: "08-10" }], realtime: false },
+  // 2027-01-01 API-Football 직접 조회로 확인 - MLS/노르웨이도 브라질과 같은 달력 연도 시즌이라
+  // 2027시즌이 이미 "current"로 바뀌어 있었다.
+  { code: "MLS", name: "MLS", emblem: "https://media.api-sports.io/football/leagues/253.png", apiFootballLeagueId: 253, apiFootballSeason: 2027, transferWindows: [{ start: "01-20", end: "04-02" }, { start: "07-06", end: "09-09" }], featured: true },
+  { code: "NOR", name: "노르웨이 1부", emblem: "https://media.api-sports.io/football/leagues/103.png", apiFootballLeagueId: 103, apiFootballSeason: 2027, transferWindows: [{ start: "01-01", end: "04-15" }, { start: "07-01", end: "08-10" }], realtime: false },
   { code: "DEN", name: "덴마크 1부", emblem: "https://media.api-sports.io/football/leagues/119.png", apiFootballLeagueId: 119, apiFootballSeason: 2026, transferWindows: EU_WINDOWS, realtime: false },
   { code: "SCO", name: "스코틀랜드 1부", emblem: "https://media.api-sports.io/football/leagues/179.png", apiFootballLeagueId: 179, apiFootballSeason: 2026, transferWindows: EU_WINDOWS, realtime: false },
   // 추적 대회 목록에 없다 보니 오현규(베식타스) 관련 뉴스가 분류될 코드가 없어서, 기사 속에 같이
@@ -98,9 +102,13 @@ export const COMPETITIONS = [
   // 친선경기는 순위표/득점왕 개념이 없어 리그 탭에는 노출하지 않는다(경기 목록에는 그대로 나온다).
   { code: "FRIENDLY", name: "클럽 친선경기", emblem: "https://media.api-sports.io/football/leagues/667.png", apiFootballLeagueId: 667, apiFootballSeason: 2026, hideFromLeagueTab: true },
   // 호주는 남반구라 시즌(10월~5월)에 맞춰 시즌 개막 전(8~11월)/중반(1월) 두 창구를 쓴다.
-  { code: "AUS", name: "호주 1부(A-League)", emblem: "https://media.api-sports.io/football/leagues/188.png", apiFootballLeagueId: 188, apiFootballSeason: 2025, transferWindows: [{ start: "01-01", end: "01-31" }, { start: "08-01", end: "11-15" }] },
+  // 2027-01-01 API-Football 직접 조회로 확인 - 2025시즌(2025-10~2026-05)은 이미 끝났고 2026시즌
+  // (2026-10-16~2027-05-09, 지금 진행 중)이 current로 바뀌어 있었다.
+  { code: "AUS", name: "호주 1부(A-League)", emblem: "https://media.api-sports.io/football/leagues/188.png", apiFootballLeagueId: 188, apiFootballSeason: 2026, transferWindows: [{ start: "01-01", end: "01-31" }, { start: "08-01", end: "11-15" }] },
   // 사우디는 최근 몇 시즌 유럽보다 살짝 더 늦게까지 등록을 받아줘서 마감을 여유 있게 잡는다.
-  { code: "KSA", name: "사우디 1부", emblem: "https://media.api-sports.io/football/leagues/307.png", apiFootballLeagueId: 307, apiFootballSeason: 2025, transferWindows: [{ start: "01-01", end: "02-10" }, { start: "06-01", end: "09-15" }], realtime: false },
+  // 2027-01-01 API-Football 직접 조회로 확인 - 2026시즌(2026-08-13~2027-05-29, 지금 진행 중)이
+  // current로 바뀌어 있었다(2025시즌은 이미 끝남).
+  { code: "KSA", name: "사우디 1부", emblem: "https://media.api-sports.io/football/leagues/307.png", apiFootballLeagueId: 307, apiFootballSeason: 2026, transferWindows: [{ start: "01-01", end: "02-10" }, { start: "06-01", end: "09-15" }], realtime: false },
   { code: "CHN", name: "중국 슈퍼리그", emblem: "https://media.api-sports.io/football/leagues/169.png", apiFootballLeagueId: 169, apiFootballSeason: 2026, transferWindows: [{ start: "01-01", end: "03-05" }, { start: "06-20", end: "08-10" }] },
   // 국가대표 친선경기(A매치): 클럽 친선경기(667)와 별개로 API-Football은 국가대표 친선경기를 리그
   // id 10 "Friendlies"로 묶어서 제공한다(유소년/여자 대표팀 경기도 섞여 있지만 팀 검색과 마찬가지로
@@ -167,7 +175,7 @@ export const MATCH_WINDOW_DAYS_AFTER = 7;
 // "2026년 끝날 때까지 일정 다 넣어줘" 요청으로 추가한 고정 상한선 - /fixtures?from&to는 날짜 범위가
 // 넓어져도 호출 1번은 그대로라(API-Football 쿼터에 영향 없음) 안전하게 늘릴 수 있다. 연도가 바뀌면
 // 이 값도 다음 해 말로 옮겨줘야 한다(COMPETITIONS의 apiFootballSeason과 같은 성격의 수동 관리 값).
-export const MATCH_SCHEDULE_END_DATE = "2026-12-31";
+export const MATCH_SCHEDULE_END_DATE = "2027-12-31";
 
 export const KV_KEYS = {
   matches: "matches:apifootball:v1",
@@ -183,11 +191,6 @@ export const KV_KEYS = {
   pushSubscriptionsIndex: "push:subs:index",
   pushSubscriptionPrefix: "push:sub:",
   pushUsernameIndexPrefix: "push:byusername:",
-  // 앱인토스(토스 미니앱)는 웹 표준 푸시(Service Worker/PushManager) 자체를 지원하지 않아서, 토스
-  // 자체 스마트발송 API(mTLS 인증, templateSetCode 기반)로 별도 경로를 둔다 - push:sub:*와 구조는
-  // 비슷하지만 브라우저 구독 객체 대신 토스가 주는 익명 키(anonKey)로 수신자를 식별한다.
-  tossSubscriptionPrefix: "toss:sub:",
-  tossUsernameIndexPrefix: "toss:byusername:",
   prevScores: "scores:prev:v1",
   prevStatuses: "status:prev:v1",
   // pollLiveMatches가 지금 이 틱에서 실제로 빠른 폴링 루프(최대 50초)를 도는 중인지 표시 - TTL로

@@ -187,7 +187,7 @@
                        처리된 요소도 required면 폼 검증 대상에서 안 뺘줘서 로그인 자체가 조용히 막히는
                        버그가 있었다(2026-08-10). -->
                   <input type="checkbox" id="auth-agree-terms" class="auth-agree-checkbox" />
-                  <span><a href="/terms.html" target="_blank" rel="noopener">이용약관</a> 및 <a href="/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>에 동의합니다.</span>
+                  <span><a href="/terms" target="_blank" rel="noopener">이용약관</a> 및 <a href="/privacy" target="_blank" rel="noopener">개인정보처리방침</a>에 동의합니다.</span>
                 </label>
               </div>
               <button type="submit" id="auth-submit-btn" class="auth-submit-btn">로그인</button>
@@ -381,9 +381,9 @@
         </div>
 
         <div class="settings-legal-links">
-          <a href="/terms.html" target="_blank" rel="noopener">이용약관</a>
+          <a href="/terms" target="_blank" rel="noopener">이용약관</a>
           <span>·</span>
-          <a href="/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>
+          <a href="/privacy" target="_blank" rel="noopener">개인정보처리방침</a>
         </div>
       </section>
 
@@ -537,11 +537,6 @@
         <span>설정</span>
       </button>
     </div>
-
-    <!-- 앱인토스(토스 미니앱) 전용 배너 광고 컨테이너 - toss-app/src/toss-ads.js가 여기에 TossAds
-         배너를 붙인다. 일반 웹/PWA/안드로이드 빌드는 style.css에서 기본 display:none이라 빈 공간을
-         차지하지 않는다. -->
-    <div id="toss-ad-banner" class="toss-ad-banner"></div>
 
     <nav class="bottom-nav">
       <button class="nav-btn active" data-view="matches">

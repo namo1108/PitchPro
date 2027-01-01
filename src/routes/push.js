@@ -2,7 +2,6 @@ import { json } from "../lib/http.js";
 import { KV_KEYS, NOTIFICATION_TYPES } from "../lib/config.js";
 import { getAuthedUser } from "../lib/auth.js";
 import { sendPushToUsername } from "../lib/push.js";
-import { sendTossPushToUsername } from "../lib/tossPush.js";
 import { addToUsernameIndex, removeFromUsernameIndex, getUsernameIndexKeys, broadcastPush } from "../lib/subscriptions.js";
 
 async function hashEndpoint(endpoint) {
@@ -208,21 +207,16 @@ export async function handleTestPush(request, env) {
     ...(body.link ? { link: body.link } : {}),
   };
 
-  // 같은 계정이 웹 푸시/토스 미니앱 양쪽 다 구독해뒀을 수 있어서 둘 다 시도하고, 둘 중 하나라도
-  // 성공하면 성공으로 본다 - 어느 쪽으로 갔는지는 응답에 같이 실어서 관리자 화면에서 구분할 수 있게 한다.
-  const [webPushSent, tossSent] = await Promise.all([
-    sendPushToUsername(env, body.username, payload),
-    sendTossPushToUsername(env, body.username, payload),
-  ]);
+  const webPushSent = await sendPushToUsername(env, body.username, payload);
 
-  if (!webPushSent && !tossSent) {
+  if (!webPushSent) {
     return json({ detail: "구독을 찾을 수 없거나 발송에 실패했습니다 (자세한 사유는 wrangler tail 로그 참고)." }, 404);
   }
-  return json({ status: "ok", webPushSent, tossSent });
+  return json({ status: "ok", webPushSent });
 }
 
 // 속보처럼 "전체 사용자에게" 보내야 하는 공지성 알림용(2026-12-07 요청, 맨시티 판결 속보 발송이
-// 계기) - 특정 계정이 아니라 가입 여부와 무관하게 푸시 구독 전체(웹 푸시+토스)를 대상으로 한다.
+// 계기) - 특정 계정이 아니라 가입 여부와 무관하게 푸시 구독 전체를 대상으로 한다.
 // sendToSubscriber가 설정 탭의 종류별 on/off(NOTIFICATION_TYPES에 이 타입이 등록돼 있어야 꺼짐이
 // 적용된다)를 그대로 지켜주므로, 여기서 따로 필터링하지 않는다 - 끄고 싶은 사용자는 설정에서
 // 끄면 된다. admin 전용(router.js의 /api/admin/* 게이트가 이미 막아줌).
@@ -249,26 +243,17 @@ export async function handleListMyDevices(request, env) {
   const user = await getAuthedUser(request, env);
   if (!user) return json({ detail: "로그인이 필요합니다." }, 401);
 
-  const [pushKeys, tossKeys] = await Promise.all([
-    getUsernameIndexKeys(env, KV_KEYS.pushUsernameIndexPrefix, user.username),
-    getUsernameIndexKeys(env, KV_KEYS.tossUsernameIndexPrefix, user.username),
-  ]);
+  const pushKeys = await getUsernameIndexKeys(env, KV_KEYS.pushUsernameIndexPrefix, user.username);
 
   const devices = (
-    await Promise.all([
-      ...pushKeys.map(async (key) => {
+    await Promise.all(
+      pushKeys.map(async (key) => {
         const raw = await env.CACHE.get(key);
         if (!raw) return null;
         const record = JSON.parse(raw);
         return { key, kind: "webpush", label: record.deviceLabel || "브라우저", updatedAt: record.updatedAt || null };
-      }),
-      ...tossKeys.map(async (key) => {
-        const raw = await env.CACHE.get(key);
-        if (!raw) return null;
-        const record = JSON.parse(raw);
-        return { key, kind: "toss", label: "토스 미니앱", updatedAt: record.updatedAt || null };
-      }),
-    ])
+      })
+    )
   ).filter(Boolean);
 
   devices.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
@@ -282,8 +267,7 @@ export async function handleRemoveMyDevice(request, env) {
   const body = await request.json().catch(() => null);
   const key = body?.key;
   const isPush = typeof key === "string" && key.startsWith(KV_KEYS.pushSubscriptionPrefix);
-  const isToss = typeof key === "string" && key.startsWith(KV_KEYS.tossSubscriptionPrefix);
-  if (!isPush && !isToss) return json({ detail: "잘못된 key입니다." }, 400);
+  if (!isPush) return json({ detail: "잘못된 key입니다." }, 400);
 
   const raw = await env.CACHE.get(key);
   if (!raw) return json({ status: "ok" }); // 이미 지워짐
@@ -294,8 +278,7 @@ export async function handleRemoveMyDevice(request, env) {
   if (record.username !== user.username) return json({ detail: "권한이 없습니다." }, 403);
 
   await env.CACHE.delete(key);
-  const indexPrefix = isToss ? KV_KEYS.tossUsernameIndexPrefix : KV_KEYS.pushUsernameIndexPrefix;
-  await removeFromUsernameIndex(env, indexPrefix, user.username, key);
+  await removeFromUsernameIndex(env, KV_KEYS.pushUsernameIndexPrefix, user.username, key);
 
   return json({ status: "ok" });
 }

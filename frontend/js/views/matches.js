@@ -1291,10 +1291,6 @@ function renderLeaguePicker(pickerCandidates) {
 // notifyTeams.js(리그 전체 팀을 한 번에 추가하던 예전 기능)는 이미 오래전에 추가 수단 자체가
 // 사라져서 isNotifyTeam이 항상 false만 돌려주는 죽은 체크였다 - 혼란만 더해서 빼낸다(2026-12-07).
 function watchBellHtml(m) {
-  // 토스 미니앱에서는 style.css의 html[data-toss-app] .watch-bell { display: none }로 숨긴다 -
-  // push.js에서 isTossApp을 import하면 원인 불명의 이유로 토스 미니앱 전체가 먹통이 되는 게
-  // 재현돼서(2026-08-29, 아주 긴 이등분 탐색으로 확인 - Notification/User SDK 때와는 별개 문제),
-  // JS 조건부 렌더링 대신 순수 CSS로 처리한다. push.js는 절대 건드리지 않는다.
   const matchWatched = isWatched(m.id);
   const homeFavorite = isFavorite(m.homeTeam.id);
   const awayFavorite = isFavorite(m.awayTeam.id);

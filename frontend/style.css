@@ -681,115 +681,6 @@ body {
   padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
 }
 
-/* 앱인토스 빌드 전용 - 토스 미니앱 브랜딩 가이드가 탭바를 화면에 딱 붙은 바가 아니라 가장자리에서
-   띄운 "플로팅" 형태로 쓰도록 요구한다. 1차 시도(가장자리에서 16px, 모서리만 둥글게)는 화면 폭
-   대부분을 차지해 여전히 "붙어있는 바"로 보였는지 2026-08-25에도 같은 사유로 반려됐다 - 양옆 여백을
-   훨씬 크게 벌리고 높이만큼 완전히 둥글린 알약(pill) 모양으로, 배경과 뚜렷이 분리되는 카드처럼
-   보이도록 다시 만든다. toss-app/copy-assets.cjs가 앱인토스용 dist/index.html에만
-   <html data-toss-app="1">을 심어주므로, 일반 웹/PWA/안드로이드 앱에는 이 규칙이 전혀 적용되지 않는다. */
-html[data-toss-app] .bottom-nav {
-  left: 28px;
-  right: 28px;
-  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
-  max-width: calc(900px - 56px);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 6px 6px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-}
-
-html[data-toss-app] .nav-btn,
-html[data-toss-app] .more-toggle-btn {
-  border-radius: 999px;
-}
-
-html[data-toss-app] .more-menu {
-  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
-  padding-bottom: 78px;
-}
-
-/* 토스 미니앱은 표준 웹 푸시(알림)를 지원 안 한다 - 경기 목록의 알림벨(watch-bell)과 설정 탭의
-   "골 알림 받기" 버튼을 숨긴다. push.js에서 isTossApp을 import해서 JS로 조건부 렌더링했더니
-   원인 불명으로 미니앱 전체가 먹통이 되는 게 재현돼서(2026-08-29, 아주 긴 이등분 탐색 끝에 확인 -
-   push.js를 절대 건드리지 않는 게 안전하다고 결론남), 대신 순수 CSS로 숨긴다. */
-html[data-toss-app] .watch-bell,
-html[data-toss-app] #notify-btn {
-  display: none;
-}
-
-/* 앱인토스 심사 반려(2026-09-02) - "내비게이션 바의 뒤로가기 버튼과 미니앱 자체 헤더 및 뒤로가기
-   버튼이 함께 노출돼요. 중복된 버튼을 제거해 주세요." 토스가 미니앱 웹뷰 상단에 자체 뒤로가기
-   버튼을 이미 그려주기 때문에, 화면 안에 우리가 따로 그리는 "← 목록으로" 류 버튼들은 중복이다.
-   히스토리 뒤로가기 자체는 토스 쪽 버튼이 처리해줄 거라 안 보여도 기능이 빠지지 않는다. */
-html[data-toss-app] .back-btn,
-html[data-toss-app] .league-back-btn {
-  display: none;
-}
-
-/* 같은 반려 건 - "토스 로그인 외에 별도의 자체 로그인 기능을 제공할 수 없어요." 아이디/비번
-   자체 로그인 시스템 전체(로그인·회원가입 폼)를 토스 빌드에서만 숨긴다 - 실제 로그인 SDK(User API)는
-   이 프로젝트에서 앱 전체를 먹통으로 만든 이력이 네 번 있어(push.js 관련 메모리 참고) 붙이지 않기로
-   했다(사용자 확인, 2026-09-02) - 대신 로그인 없이 쓸 수 있는 기능(경기/뉴스/즐겨찾기/명예의전당
-   열람)만 남기고, 로그인이 있어야 하는 기능(집관인증/친구/포인트 적립/글쓰기·댓글)은 토스에서는
-   그냥 없는 것으로 취급한다 - 이 기능들은 원래도 JS에서 isLoggedIn()으로 감싸져 있어서 로그인
-   자체가 안 뜨면 자연히 다 숨겨진다(별도 JS 수정 불필요). 글쓰기 버튼만 누르면 "로그인이 필요해요"
-   경고만 뜨는 막다른 길이라 이것도 같이 숨긴다. */
-html[data-toss-app] #community-write-btn {
-  display: none;
-}
-
-/* myTeam.js가 로그인 상태에 따라 이 두 요소의 display를 JS로 계속 인라인 토글하기 때문에(el.guestWrap.
-   style.display = "block" 등), 외부 스타일시트 규칙은 인라인 스타일에 밀려 무시된다 - 여기서만
-   !important로 강제한다. */
-html[data-toss-app] #auth-guest-wrap,
-html[data-toss-app] #auth-form-wrap {
-  display: none !important;
-}
-
-/* 앱인토스 심사 반려(2026-09-02, 두 번째 건) - "미니앱 접속 직후 배너시트가 바로 노출돼요. 미니앱
-   진입 시 즉시 배너시트가 나타나지 않도록 수정해 주세요." updateNotes.js가 앱 시작 600ms 뒤 자동으로
-   띄우는 "업데이트 소식" 팝업(#update-notes-modal)을 가리키는 것으로 보인다 - 사용자 행동 없이 뜨는
-   유일한 시트다. JS 타이머 자체는 그대로 두고(건드릴수록 위험한 부류의 코드는 최소로 손댄다는 원칙),
-   그 결과로 뜨는 모달만 토스 빌드에서 강제로 숨긴다 - JS가 매번 inline display를 다시 설정하므로
-   !important 필요. */
-html[data-toss-app] #update-notes-modal {
-  display: none !important;
-}
-
-/* 토스 광고 - 2026-09-09 하단 플로팅 배너에서 전면(풀스크린) 광고로 교체했다가, 2026-09-30
-   심사 반려("유저가 예상하기 어려운 시점에 광고가 노출돼요")로 다시 이 배너를 전용 CTA 버튼으로
-   부활시켰다(toss-ads.js 참고) - 화면 아무 곳이나 눌러서 광고가 뜨는 대신, 이 버튼을 직접 눌러야만
-   광고가 뜬다. 기본값은 숨김(display:none) - toss-ads.js가 광고를 준비하는 동안에만 JS로 보여준다
-   (일반 웹/PWA/안드로이드 빌드는 이 스크립트 자체가 안 실행되니 항상 숨김 상태 그대로 유지됨). */
-.toss-ad-banner {
-  display: none;
-}
-
-html[data-toss-app] .toss-ad-banner {
-  position: fixed;
-  left: 28px;
-  right: 28px;
-  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
-  max-width: calc(900px - 56px);
-  margin: 0 auto;
-  z-index: 40;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-  padding: 12px 18px;
-  text-align: center;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--accent);
-}
-
-html[data-toss-app] .content {
-  /* 2026-09-30 광고 CTA 배너가 부활하면서(탭바 위 88px 지점) 다시 그만큼 여유가 더 필요하다. */
-  padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
-}
-
 .section-title {
   font-size: 18px;
   font-weight: 800;
@@ -998,10 +889,6 @@ html[data-toss-app] .content {
   border-top: 1px solid var(--accent);
   box-shadow: 0 -6px 16px rgba(var(--accent-rgb), 0.18);
   padding: 9px 0;
-}
-
-html[data-toss-app] .score-ticker {
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
 }
 
 .score-ticker-track {
@@ -6312,10 +6199,6 @@ table.standings-table {
   margin: 0 auto;
   z-index: 25;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
-}
-
-html[data-toss-app] .career-advance-bar {
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
 }
 
 .career-advance-spacer {
