@@ -1,13 +1,21 @@
 import { fetchJSON } from "../api.js";
 import { onTabChange, pushSubView } from "../router.js";
-import { emblemImg, crestImg, transferAvatarImg, fadeIn, skeletonList, KST_TIME_ZONE, playerHintFromElement } from "../format.js";
+import { emblemImg, crestImg, transferAvatarImg, fadeIn, skeletonList, escapeHtml, KST_TIME_ZONE, playerHintFromElement } from "../format.js";
 import { goToPlayer } from "./playerDetail.js";
-import { isFavorite } from "../favorites.js";
+import { isFavorite, listFavorites } from "../favorites.js";
 
 // 겨울 이적시장 트래커 허브(2027-01 지시서) - 필터는 "현재 보고 있는 화면"(리그 목록 또는 리그 상세)을
 // 항상 state.filter 기준으로 다시 그리는 방식으로 구현한다 - 따로 필터링된 사본을 들고 다니지 않고
 // state.leagues(원본)에서 매번 다시 계산해서, 필터 조합이 늘어나도 꼬일 여지가 없게 한다.
-const state = { leagues: [], loaded: false, currentLeagueCode: null, filter: { type: "all", favoritesOnly: false } };
+const state = {
+  leagues: [],
+  loaded: false,
+  currentLeagueCode: null,
+  filter: { type: "all", favoritesOnly: false },
+  // 이적 루머 카드 그리드(2027-01-02 지시서) - 위 state.leagues(확정 이적, API-Football)와 별개로
+  // /news 풀에서 뽑는다.
+  rumors: { items: [], loaded: false, filter: "all", favoritesOnly: false },
+};
 
 const el = {
   list: document.getElementById("transfers-list"),
@@ -18,6 +26,9 @@ const el = {
   filterBar: document.getElementById("transfers-filter-bar"),
   recentWrap: document.getElementById("transfers-recent-wrap"),
   recentScroll: document.getElementById("transfers-recent-scroll"),
+  rumorsWrap: document.getElementById("transfers-rumors-wrap"),
+  rumorsFilterBar: document.getElementById("transfers-rumors-filter-bar"),
+  rumorsGrid: document.getElementById("transfers-rumors-grid"),
 };
 
 function formatTransferDate(dateStr) {
@@ -314,9 +325,155 @@ async function loadPhotosFor(items, container) {
   }
 }
 
+// ---------- 이적 루머 카드 그리드(2027-01-02 지시서) ----------
+// 실제 "오피셜/유력/루머" 신뢰도로 분류된 이적 루머 전용 데이터 소스가 앱에 없어서(API-Football
+// /transfers는 이미 성사된 이적만 줌, 신뢰도 개념 자체가 없음), 사용자 확인을 거쳐 연중 계속 들어오는
+// /news 피드를 재활용한다 - refreshNews.js가 이미 제목/본문 키워드로 판별해둔 isTransferNews=true
+// 항목만 모아서, 그 중 "[오피셜]" 태그가 붙었으면 오피셜, "임박/유력/단독/합의/근접" 같은 문구가
+// 있으면 유력, 나머지는 전부 루머로 분류한다. "유력"은 refreshNews.js TRANSFER_NEWS_TITLE 정규식엔
+// 일부러 안 들어가 있지만(우승 유력 등 오탐 방지) 여기선 이미 이적 기사로 한 번 걸러진 뒤라 안전하다.
+const RUMOR_OFFICIAL_TAG = /^\[오피셜\]/;
+const RUMOR_LIKELY_HINT = /임박|유력|단독|합의|근접/;
+const RUMOR_TIER_META = {
+  official: { label: "오피셜", cls: "official", confidence: 100 },
+  likely: { label: "유력", cls: "likely", confidence: 80 },
+  rumor: { label: "루머", cls: "rumor", confidence: 50 },
+};
+
+function classifyRumorTier(n) {
+  if (RUMOR_OFFICIAL_TAG.test(n.title)) return "official";
+  if (RUMOR_LIKELY_HINT.test(`${n.title} ${n.description || ""}`)) return "likely";
+  return "rumor";
+}
+
+// 뉴스 기사엔 "선수명"/"이전 구단"/"이적 구단"이 구조화된 필드로 없어서(제목 문장 형태가 매체마다
+// 제각각이라 정확한 선수명만 따로 뽑아내긴 어려움), 국내 스포츠 매체가 흔히 쓰는 "<주체>, <나머지>"
+// 제목 관행을 이용해 쉼표 앞부분만 굵게 보여주는 선에서 best-effort로 처리한다(쉼표가 없거나 너무
+// 뒤에 있으면 제목 전체를 그대로 보여줌) - 포지션/나이/정확한 이적료처럼 원천적으로 알 수 없는 값은
+// 절대 지어내지 않는다.
+// "[오피셜]"/"[속보]"/"[단독]" 같은 태그는 위에서 이미 상태 배지(오피셜/유력/루머)로 따로 보여주니
+// 제목 텍스트에서는 중복으로 안 보이게 먼저 떼어낸다.
+const LEADING_BRACKET_TAG = /^\[[^\]]+\]\s*/;
+function rumorHeadlineParts(rawTitle) {
+  const title = rawTitle.replace(LEADING_BRACKET_TAG, "");
+  const commaIdx = title.indexOf(",");
+  if (commaIdx > 0 && commaIdx < 20) {
+    return { lead: title.slice(0, commaIdx).trim(), rest: title.slice(commaIdx + 1).trim() };
+  }
+  return { lead: title, rest: "" };
+}
+
+function timeAgo(iso) {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const min = Math.floor(diffMs / 60000);
+  if (min < 1) return "방금 전";
+  if (min < 60) return `${min}분 전`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour}시간 전`;
+  const day = Math.floor(hour / 24);
+  if (day < 7) return `${day}일 전`;
+  return new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
+}
+
+// "관심팀만 ★" 필터(팀 검색 결과 즐겨찾기와 동일한 favorites.js 저장소)용 - 뉴스 기사엔 팀 id가 없어서
+// teamIsFavorite(팀 id 비교)과 달리 여기선 즐겨찾기한 팀 이름이 제목/본문에 등장하는지로 판단한다.
+// "토트넘 홋스퍼"처럼 공식 풀네임은 기사 제목에 거의 안 쓰이니, 전체 이름 포함 여부 외에 첫 단어("토트넘")
+// 포함 여부도 같이 본다 - 팀 이름이 아주 짧은 경우(1글자 등) 엉뚱하게 걸리는 걸 막으려 2글자 이상만 허용.
+function rumorMatchesFavorite(n) {
+  const favs = listFavorites();
+  if (!favs.length) return false;
+  const haystack = `${n.title} ${n.description || ""}`;
+  return favs.some((f) => {
+    if (!f.name) return false;
+    if (haystack.includes(f.name)) return true;
+    const firstToken = f.name.split(" ")[0];
+    return firstToken.length >= 2 && haystack.includes(firstToken);
+  });
+}
+
+async function loadRumors() {
+  try {
+    const data = await fetchJSON("/news");
+    const items = (data.items || [])
+      .filter((n) => n.isTransferNews)
+      .map((n) => ({ ...n, tier: classifyRumorTier(n) }))
+      .sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
+    state.rumors.items = items;
+    state.rumors.loaded = true;
+    renderRumors();
+  } catch {
+    // 루머 섹션만 조용히 빈 상태로 두고(렌더 자체를 스킵), 이적시장 트래커 본체 동작엔 영향 없게 한다.
+  }
+}
+
+function computeFilteredRumors() {
+  return state.rumors.items.filter((n) => {
+    if (state.rumors.filter !== "all" && n.tier !== state.rumors.filter) return false;
+    if (state.rumors.favoritesOnly && !rumorMatchesFavorite(n)) return false;
+    return true;
+  });
+}
+
+function rumorCardHtml(n) {
+  const meta = RUMOR_TIER_META[n.tier];
+  const { lead, rest } = rumorHeadlineParts(n.title);
+  const isFav = rumorMatchesFavorite(n);
+  const descLine = rest || n.description || "";
+  return `
+    <a class="rumor-card" href="${escapeHtml(n.link)}" target="_blank" rel="noopener">
+      <div class="rumor-card-top">
+        <span class="rumor-tier-badge ${meta.cls}">${meta.label}</span>
+        <span class="rumor-league">${n.leagueLabel ? escapeHtml(n.leagueLabel) : ""}</span>
+        <span class="rumor-fav-star ${isFav ? "active" : ""}" title="${isFav ? "관심팀 관련 기사" : ""}">${isFav ? "★" : "☆"}</span>
+      </div>
+      <div class="rumor-headline">${escapeHtml(lead)}</div>
+      <div class="rumor-source-box">
+        ${n.leagueEmblem ? `<img src="${escapeHtml(n.leagueEmblem)}" class="rumor-league-emblem" alt="" />` : ""}
+        <span class="rumor-source-text">${escapeHtml(n.source || "")} · ${timeAgo(n.pubDate)}</span>
+      </div>
+      ${descLine ? `<div class="rumor-desc">${escapeHtml(descLine)}</div>` : ""}
+      <div class="rumor-confidence-row">
+        <span class="rumor-confidence-label">신뢰도</span>
+        <span class="rumor-confidence-pct">${meta.confidence}%</span>
+      </div>
+      <div class="rumor-confidence-bar"><div class="rumor-confidence-fill" style="width: ${meta.confidence}%;"></div></div>
+    </a>
+  `;
+}
+
+function renderRumors() {
+  const items = computeFilteredRumors();
+  if (!state.rumors.items.length) {
+    el.rumorsWrap.style.display = "none";
+    return;
+  }
+  el.rumorsWrap.style.display = "block";
+  el.rumorsGrid.innerHTML = items.length
+    ? items.map(rumorCardHtml).join("")
+    : '<div class="empty-state">이 필터에 맞는 이적 루머가 없습니다.</div>';
+}
+
+function wireRumorsFilterBar() {
+  el.rumorsFilterBar.querySelectorAll("[data-rumor-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.rumorFilter;
+      if (key === "favorites") {
+        state.rumors.favoritesOnly = !state.rumors.favoritesOnly;
+        btn.classList.toggle("active", state.rumors.favoritesOnly);
+      } else {
+        state.rumors.filter = key;
+        el.rumorsFilterBar.querySelectorAll("[data-rumor-filter]:not(.filter-chip-favorite)").forEach((b) => b.classList.toggle("active", b === btn));
+      }
+      renderRumors();
+    });
+  });
+}
+wireRumorsFilterBar();
+
 // leagues.js와 같은 이유로(탭을 벗어나면 router.js의 backStack은 비워지는데 상세 화면 DOM은
 // 그대로 남아있음) 탭 재진입 시 항상 목록부터 보여준다.
 onTabChange("transfers", () => {
   showTransfersList();
   if (!state.loaded) loadTransfers();
+  if (!state.rumors.loaded) loadRumors();
 });

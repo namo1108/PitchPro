@@ -148,6 +148,18 @@
           <div class="league-detail-header" id="transfers-detail-header"></div>
           <div id="transfers-teams-wrap" class="transfer-teams-wrap"></div>
         </div>
+
+        <div id="transfers-rumors-wrap" class="rumor-section" style="display: none;">
+          <h3 class="transfer-recent-title">이적 루머</h3>
+          <div id="transfers-rumors-filter-bar" class="filter-chip-row">
+            <button type="button" class="filter-chip active" data-rumor-filter="all">전체</button>
+            <button type="button" class="filter-chip" data-rumor-filter="official">오피셜</button>
+            <button type="button" class="filter-chip" data-rumor-filter="likely">유력</button>
+            <button type="button" class="filter-chip" data-rumor-filter="rumor">루머</button>
+            <button type="button" class="filter-chip filter-chip-favorite" data-rumor-filter="favorites">관심팀만 ★</button>
+          </div>
+          <div id="transfers-rumors-grid" class="rumor-card-grid"></div>
+        </div>
       </section>
 
       <!-- AI 분석 -->

@@ -2248,67 +2248,100 @@ function renderShotMap(m) {
     .map(([key, s]) => `<span class="shot-map-legend-item ${s.cls}"><i></i>${s.label}</span>`)
     .join("");
 
+  // 슈팅맵 Pro 레이아웃 개편(2027-01-02 지시서) - 피치/범례는 좌측 칼럼, 슈팅 상세 카드는 우측
+  // 칼럼으로 나란히 두고(.shot-map-grid, PC에서만 2열 - 모바일은 style.css에서 1열로 쌓임),
+  // 상단엔 득점·실점 스코어까지 보여주는 3열 xG 배너(.xg-banner)를 둔다. 이 섹션은 여전히 "통계"
+  // 탭 안(renderStatistics의 combined = statsBlock + shotMapBlock + ...)에 그대로 붙는다 - 별도
+  // 탭을 만들지 않는다.
   return `
     <div class="team-section shot-map-section">
       <h3 class="team-section-title">슈팅맵</h3>
       <p class="shot-map-desc">두 팀이 실제로 슈팅한 위치를 피치에 모아서 표시해요. <b>테두리 색</b>은 팀(아래 선수단 이름 참고), <b>안쪽 색</b>은 슈팅 결과(아래 범례)예요. 점을 눌러보면 그 슈팅만 자세히 볼 수 있어요.</p>
+      <div class="xg-banner" data-shot-summary></div>
       <div class="filter-chip-row" data-shot-half-filter>
         <button type="button" class="filter-chip active" data-half="all">전 경기</button>
         <button type="button" class="filter-chip" data-half="first">전반</button>
         <button type="button" class="filter-chip" data-half="second">후반</button>
       </div>
       <div class="filter-chip-row" data-shot-outcome-filter>
-        <button type="button" class="filter-chip active" data-outcome="all">전체</button>
+        <button type="button" class="filter-chip active" data-outcome="all">전체 슈팅</button>
         <button type="button" class="filter-chip" data-outcome="goal">득점만</button>
         <button type="button" class="filter-chip" data-outcome="onTarget">유효슈팅만</button>
       </div>
-      <div class="shot-map-summary" data-shot-summary></div>
-      <div class="lp2-pitch-tags">
-        <span class="lp2-pitch-tag home">${crestImg(m.homeTeam, "team-crest")}${escapeHtml(homeName)}</span>
-        <span class="lp2-pitch-tag away">${escapeHtml(awayName)}${crestImg(m.awayTeam, "team-crest")}</span>
-      </div>
-      <svg viewBox="0 0 105 68" class="shot-map-svg" preserveAspectRatio="xMidYMid meet">
-        ${shotPitchLinesSvg()}
-        <g data-shot-dots></g>
-      </svg>
-      <div class="shot-map-legend">${legend}</div>
-      <div class="shot-detail" data-shot-detail>
-        <button type="button" class="shot-detail-nav shot-detail-prev" aria-label="이전 슈팅">‹</button>
-        <div class="shot-detail-body">
-          <div class="shot-detail-top">
-            <div class="shot-detail-photo"></div>
-            <div class="shot-detail-info">
-              <div class="shot-detail-name"></div>
-              <div class="shot-detail-outcome"></div>
+      <div class="shot-map-grid">
+        <div class="shot-map-pitch-col">
+          <div class="lp2-pitch-tags">
+            <span class="lp2-pitch-tag home">${crestImg(m.homeTeam, "team-crest")}${escapeHtml(homeName)}</span>
+            <span class="lp2-pitch-tag away">${escapeHtml(awayName)}${crestImg(m.awayTeam, "team-crest")}</span>
+          </div>
+          <svg viewBox="0 0 105 68" class="shot-map-svg" preserveAspectRatio="xMidYMid meet">
+            ${shotPitchLinesSvg()}
+            <g data-shot-dots></g>
+          </svg>
+          <div class="shot-map-legend">${legend}</div>
+        </div>
+        <div class="shot-detail" data-shot-detail>
+          <button type="button" class="shot-detail-nav shot-detail-prev" aria-label="이전 슈팅">‹</button>
+          <div class="shot-detail-body">
+            <div class="shot-detail-top">
+              <div class="shot-detail-photo"></div>
+              <div class="shot-detail-info">
+                <div class="shot-detail-name"></div>
+                <div class="shot-detail-outcome"></div>
+              </div>
+            </div>
+            <div class="shot-detail-goal"></div>
+            <div class="shot-detail-boxes">
+              <div class="shot-detail-box">
+                <span class="shot-detail-box-label">기대득점 xG</span>
+                <span class="shot-detail-box-value shot-detail-box-xg"></span>
+              </div>
+              <div class="shot-detail-box">
+                <span class="shot-detail-box-label">부위</span>
+                <span class="shot-detail-box-value shot-detail-box-part"></span>
+              </div>
+              <div class="shot-detail-box">
+                <span class="shot-detail-box-label">결과</span>
+                <span class="shot-detail-box-value shot-detail-box-outcome"></span>
+              </div>
             </div>
           </div>
-          <div class="shot-detail-goal"></div>
-          <div class="shot-detail-meta"></div>
+          <button type="button" class="shot-detail-nav shot-detail-next" aria-label="다음 슈팅">›</button>
         </div>
-        <button type="button" class="shot-detail-nav shot-detail-next" aria-label="다음 슈팅">›</button>
       </div>
       <p class="shot-map-note">⚠ 365scores.com 제공 데이터로 그렸으며 공식 수치와 약간 다를 수 있습니다.</p>
     </div>
   `;
 }
 
-// 필터 결과에 맞춰 실시간으로 갱신되는 홈/원정 슈팅 수 + xG 합계 배너(2027-01 지시서). xG는 위
-// threeSixtyFiveMatchCenter.js fetch365ShotMap이 항상 숫자(없으면 0)로 채워서 내려주므로 따로
-// "데이터 있을 때만" 분기할 필요가 없다 - 데이터가 원래 부실한 리그는 그냥 전부 0으로 합산된다.
-function shotSummaryHtml(shots, m) {
+// 필터 결과에 맞춰 실시간으로 갱신되는 3열 xG 배너(2027-01-02 지시서로 .shot-map-summary를 대체) -
+// 좌측 홈팀명+xG(초록)+슈팅 수, 중앙 "xG 기대득점" 라벨+현재 스코어, 우측 원정팀명+xG(하늘색)+슈팅 수.
+// xG는 위 threeSixtyFiveMatchCenter.js fetch365ShotMap이 항상 숫자(없으면 0)로 채워서 내려주므로
+// 따로 "데이터 있을 때만" 분기할 필요가 없다 - 데이터가 원래 부실한 리그는 그냥 전부 0으로 합산된다.
+function xgBannerHtml(shots, m) {
   const homeShots = shots.filter((s) => s.teamId === m.homeTeam.id);
   const awayShots = shots.filter((s) => s.teamId === m.awayTeam.id);
   const homeXg = homeShots.reduce((sum, s) => sum + (s.xg || 0), 0);
   const awayXg = awayShots.reduce((sum, s) => sum + (s.xg || 0), 0);
+  const homeName = m.homeTeam.shortName || m.homeTeam.name;
+  const awayName = m.awayTeam.shortName || m.awayTeam.name;
+  const home = m.score.fullTime.home;
+  const away = m.score.fullTime.away;
+  const hasScore = home !== null && home !== undefined;
   return `
-    <div class="shot-summary-side home">
-      <span class="shot-summary-count">${homeShots.length}</span>
-      <span class="shot-summary-label">슈팅 · xG ${homeXg.toFixed(2)}</span>
+    <div class="xg-banner-side home">
+      <span class="xg-banner-team">${escapeHtml(homeName)}</span>
+      <span class="xg-banner-xg home">${homeXg.toFixed(2)}</span>
+      <span class="xg-banner-shots">슈팅 ${homeShots.length}</span>
     </div>
-    <div class="shot-summary-vs">vs</div>
-    <div class="shot-summary-side away">
-      <span class="shot-summary-count">${awayShots.length}</span>
-      <span class="shot-summary-label">슈팅 · xG ${awayXg.toFixed(2)}</span>
+    <div class="xg-banner-center">
+      <span class="xg-banner-label">xG 기대득점</span>
+      ${hasScore ? `<span class="xg-banner-score">${home} - ${away}</span>` : ""}
+    </div>
+    <div class="xg-banner-side away">
+      <span class="xg-banner-team">${escapeHtml(awayName)}</span>
+      <span class="xg-banner-xg away">${awayXg.toFixed(2)}</span>
+      <span class="xg-banner-shots">슈팅 ${awayShots.length}</span>
     </div>
   `;
 }
@@ -2353,11 +2386,9 @@ function wireShotMap(root, m) {
 
     detailEl.querySelector(".shot-detail-name").textContent = s.playerName || teamName;
     detailEl.querySelector(".shot-detail-outcome").textContent = `${teamName} · ${s.minute || ""} · ${style.label}`;
-    detailEl.querySelector(".shot-detail-meta").innerHTML = `
-      <span>${escapeHtml(s.bodyPart || "-")}</span>
-      <span>xG ${s.xg.toFixed(2)}</span>
-      <span>xGOT ${s.xgot.toFixed(2)}</span>
-    `;
+    detailEl.querySelector(".shot-detail-box-xg").textContent = s.xg.toFixed(2);
+    detailEl.querySelector(".shot-detail-box-part").textContent = s.bodyPart || "-";
+    detailEl.querySelector(".shot-detail-box-outcome").textContent = style.label;
 
     const goalEl = detailEl.querySelector(".shot-detail-goal");
     goalEl.innerHTML =
@@ -2375,7 +2406,7 @@ function wireShotMap(root, m) {
   function renderDots() {
     shots = allShots.filter((s) => shotMatchesFilter(s, filterState));
     dotsLayer.innerHTML = shots.map((s, i) => shotDotSvg(s, i, colors, m)).join("");
-    summaryEl.innerHTML = shotSummaryHtml(shots, m);
+    summaryEl.innerHTML = xgBannerHtml(shots, m);
     dotsLayer.querySelectorAll(".shot-dot-g").forEach((g) => {
       g.addEventListener("click", () => show(Number(g.dataset.shotIndex)));
     });
@@ -3598,6 +3629,17 @@ function renderMatchDetail(m) {
   });
 
   if (previousActiveTab && previousActiveTab !== "info") activateDetailTab(previousActiveTab);
+
+  // 홈 히어로 카드의 "슈팅맵 보기 →"가 loadMatchDetail(id, m, "stats")로 넘어온 경우(2027-01-02
+  // 지시서) - 통계 탭만 열어주는 걸로는 부족하고, 탭 안에서도 스탯 표 아래 슈팅맵 섹션까지 바로
+  // 스크롤해줘야 한다. 목록 캐시로 먼저 그린 1차 렌더는 아직 m.shotMap이 없어 섹션 자체가 없을 수
+  // 있으니(위 renderShotMap이 빈 문자열 리턴), 전체 조회 완료 후 2차 렌더에서 다시 시도해도 안전하게
+  // 옵셔널 체이닝으로만 처리한다.
+  if (pendingDetailTab === "stats") {
+    requestAnimationFrame(() => {
+      el.detailContent.querySelector(".shot-map-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
 
   // 탭을 좌우 스와이프로도 넘길 수 있게(fotmob처럼). 세로 스크롤과 헷갈리지 않도록 수평 이동이
   // 수직 이동보다 충분히 클 때만 탭을 전환한다.
