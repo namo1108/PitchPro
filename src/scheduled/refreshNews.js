@@ -111,7 +111,35 @@ async function updateBreakingNewsStore(env, freshItems) {
     });
   }
 
+  // "오피셜이 한번 나갔으면 또 나가지 말아줘... 같은 오피셜이 두세번씩 온다"(2027-01-01 제보) -
+  // clusterDuplicateStoriesWithLlm(위 refreshNews 본문)은 "이번 사이클에 한꺼번에 들어온" 후보끼리만
+  // 비교하는데, 같은 사건을 매체마다 몇 시간~하루 간격으로 따로 보도하면(예: 오피셜 발표 직후 한
+  // 매체, 몇 시간 뒤 다른 매체가 링크만 다르게 같은 사건을 또 보도) 같은 사이클 배치에 같이 걸릴
+  // 확률이 낮아서 이 1차 클러스터링을 그냥 통과해버린다 - 링크가 다르니 broadcasted 플래그도 못
+  // 따라잡는다. 이미 발송된(broadcasted:true) 보관 항목과 이번에 새로 들어온 미발송 항목을 한 번 더
+  // LLM으로 비교해서, 같은 사건으로 묶이면 새 항목도 "이미 보낸 것"으로 표시해 재발송을 막는다.
   const now = Date.now();
+  const alreadyBroadcast = [...byLink.values()].filter(
+    (n) => n.broadcasted && now - new Date(n.pubDate || 0).getTime() < BREAKING_RETENTION_MS
+  );
+  const notYetBroadcast = [...byLink.values()].filter((n) => !n.broadcasted);
+  if (alreadyBroadcast.length && notYetBroadcast.length) {
+    const combined = [...alreadyBroadcast, ...notYetBroadcast];
+    const groups = await clusterDuplicateStoriesWithLlm(env, combined).catch(() => null);
+    if (groups) {
+      for (const group of groups) {
+        const hasAlreadyBroadcast = group.some((i) => i < alreadyBroadcast.length);
+        if (!hasAlreadyBroadcast) continue;
+        for (const i of group) {
+          if (i >= alreadyBroadcast.length) {
+            const dupLink = combined[i].link;
+            byLink.set(dupLink, { ...byLink.get(dupLink), broadcasted: true });
+          }
+        }
+      }
+    }
+  }
+
   const merged = [...byLink.values()]
     .filter((n) => now - new Date(n.pubDate || 0).getTime() < BREAKING_RETENTION_MS)
     .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0))
