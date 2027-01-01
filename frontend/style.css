@@ -3218,6 +3218,14 @@ table.standings-table {
   stroke-width: 0.4;
 }
 
+/* 센터 스폿(가운데 점)은 채워진 점이어야 하는데 위 .shot-pitch-line이 fill:none이라(CSS 클래스가
+   SVG fill 속성보다 우선순위가 높아 fill="#fff"를 덮어써서) 예전엔 안 보였다 - 전용 클래스로 분리
+   (2027-01-02 "골대 모양이랑 센터서클" 제보로 발견). */
+.shot-pitch-mark {
+  fill: rgba(255, 255, 255, 0.85);
+  stroke: none;
+}
+
 .shot-dot-g {
   cursor: pointer;
 }

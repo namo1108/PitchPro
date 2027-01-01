@@ -2195,11 +2195,13 @@ function shotPitchLinesSvg() {
     <rect x="0.3" y="0.3" width="104.4" height="67.4" class="shot-pitch-line" />
     <line x1="52.5" y1="0.3" x2="52.5" y2="67.7" class="shot-pitch-line" />
     <circle cx="52.5" cy="34" r="9.15" class="shot-pitch-line" />
-    <circle cx="52.5" cy="34" r="0.5" class="shot-pitch-line" fill="#fff" />
+    <circle cx="52.5" cy="34" r="0.5" class="shot-pitch-mark" />
     <rect x="0.3" y="13.84" width="16.5" height="40.32" class="shot-pitch-line" />
     <rect x="0.3" y="24.84" width="5.5" height="18.32" class="shot-pitch-line" />
     <rect x="88.2" y="13.84" width="16.5" height="40.32" class="shot-pitch-line" />
     <rect x="94.2" y="24.84" width="5.5" height="18.32" class="shot-pitch-line" />
+    <rect x="0.3" y="30.34" width="1.2" height="7.32" class="shot-pitch-line" />
+    <rect x="103.5" y="30.34" width="1.2" height="7.32" class="shot-pitch-line" />
   `;
 }
 
