@@ -55,14 +55,16 @@ html, body {
   overflow-x: hidden;
 }
 
-/* 홈 화면 매트 리디자인(2027-01) - 경기장 사진+빗금 노이즈를 빼고, 브랜드 컬러(그린/시안) 글로우
-   두 개만 은은하게 남긴 무광(matte) 배경으로 정리한다. */
+/* 홈 화면 매트 리디자인(2027-01) - 빗금 노이즈는 빼고, 새 경기장 사진(야간 플러드라이트, 프리뷰
+   보고 "배경이 사라졌다"는 피드백으로 2027-01-01 다시 추가)을 브랜드 글로우 아래 깔되, 위에 짙은
+   그라데이션을 덮어 텍스트 대비를 확보한다. */
 body {
   font-family: "Segoe UI", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   background:
     radial-gradient(circle at 10% -8%, rgba(var(--accent-rgb), 0.16), transparent 42%) center top / 100% 100% no-repeat fixed,
     radial-gradient(circle at 92% -4%, rgba(var(--accent-2-rgb), 0.12), transparent 40%) center top / 100% 100% no-repeat fixed,
-    var(--bg-primary);
+    linear-gradient(180deg, rgba(10, 18, 15, 0.45) 0%, rgba(10, 18, 15, 0.82) 55%, var(--bg-primary) 85%) center top / 100% 100% no-repeat fixed,
+    url("/img/stadium.jpg") center top / cover no-repeat fixed;
   background-color: var(--bg-primary);
   color: var(--text-primary);
   min-height: 100vh;
@@ -144,7 +146,7 @@ body {
     radial-gradient(circle at 10% -8%, rgba(var(--accent-rgb), 0.16), transparent 42%) center top / 100% 100% no-repeat fixed,
     radial-gradient(circle at 92% -4%, rgba(var(--accent-2-rgb), 0.12), transparent 40%) center top / 100% 100% no-repeat fixed,
     linear-gradient(180deg, rgba(10, 20, 16, 0.55) 0%, rgba(10, 20, 16, 0.85) 55%, var(--bg-primary) 90%) center top / 100% 100% no-repeat fixed,
-    url("/img/stadium.png") center top / cover no-repeat fixed,
+    url("/img/stadium.jpg") center top / cover no-repeat fixed,
     var(--bg-primary);
 }
 
