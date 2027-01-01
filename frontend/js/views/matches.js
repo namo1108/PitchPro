@@ -2199,7 +2199,7 @@ function shotPitchLinesSvg() {
     <rect x="0.3" y="13.84" width="16.5" height="40.32" class="shot-pitch-line" />
     <rect x="0.3" y="24.84" width="5.5" height="18.32" class="shot-pitch-line" />
     <rect x="88.2" y="13.84" width="16.5" height="40.32" class="shot-pitch-line" />
-    <rect x="94.2" y="24.84" width="5.5" height="18.32" class="shot-pitch-line" />
+    <rect x="99.2" y="24.84" width="5.5" height="18.32" class="shot-pitch-line" />
     <rect x="0.3" y="30.34" width="1.2" height="7.32" class="shot-pitch-line" />
     <rect x="103.5" y="30.34" width="1.2" height="7.32" class="shot-pitch-line" />
   `;
