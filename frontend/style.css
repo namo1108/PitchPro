@@ -1,9 +1,10 @@
 :root {
-  --bg-primary: #0a1410;
-  --bg-elevated: #0e1a15;
-  --bg-card: #12211a;
+  /* 홈 화면 매트 리디자인(2027-01) - 경기장 사진/빗금 노이즈를 뺀 무광(matte) 톤으로 정리 */
+  --bg-primary: #0a120f;
+  --bg-elevated: #0f1915;
+  --bg-card: #121f1a;
   --bg-card-hover: #17281f;
-  --border: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
   --accent: #24e583;
   --accent-rgb: 36, 229, 131;
@@ -14,8 +15,8 @@
   --live-red: #ff4757;
   --gold: #ffd166;
   --text-primary: #f3f7f4;
-  --text-secondary: #9fb8ab;
-  --text-muted: #648274;
+  --text-secondary: #a8bfb3;
+  --text-muted: #769184;
   --radius: 14px;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -54,18 +55,14 @@ html, body {
   overflow-x: hidden;
 }
 
-/* PC처럼 뷰포트가 900px보다 넓으면 예전엔 경기장 사진이 가운데 900px에만 떠 있고 양옆은
-   그냥 밋밋한 단색이었다 - 사진을 화면 전체로 깔고(cover), 잔디 스트라이프 패턴 + 브랜드
-   컬러(그린/시안) 플로드라이트 글로우를 얹어서 넓은 화면에서도 여백이 "비어있다"기보단
-   "경기장 배경 위에 앱이 떠 있다"는 느낌이 나게 한다. */
+/* 홈 화면 매트 리디자인(2027-01) - 경기장 사진+빗금 노이즈를 빼고, 브랜드 컬러(그린/시안) 글로우
+   두 개만 은은하게 남긴 무광(matte) 배경으로 정리한다. */
 body {
   font-family: "Segoe UI", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   background:
-    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 60px, transparent 60px, transparent 120px) center top / 100% 100% fixed,
-    radial-gradient(circle at 10% -8%, rgba(var(--accent-rgb), 0.18), transparent 42%) center top / 100% 100% no-repeat fixed,
-    radial-gradient(circle at 92% -4%, rgba(var(--accent-2-rgb), 0.14), transparent 40%) center top / 100% 100% no-repeat fixed,
-    linear-gradient(180deg, rgba(10, 20, 16, 0.4) 0%, rgba(10, 20, 16, 0.78) 55%, var(--bg-primary) 85%) center top / 100% 100% no-repeat fixed,
-    url("/img/stadium.png") center top / cover no-repeat fixed;
+    radial-gradient(circle at 10% -8%, rgba(var(--accent-rgb), 0.16), transparent 42%) center top / 100% 100% no-repeat fixed,
+    radial-gradient(circle at 92% -4%, rgba(var(--accent-2-rgb), 0.12), transparent 40%) center top / 100% 100% no-repeat fixed,
+    var(--bg-primary);
   background-color: var(--bg-primary);
   color: var(--text-primary);
   min-height: 100vh;
@@ -470,25 +467,13 @@ body {
   letter-spacing: 0.02em;
 }
 
+/* 헤더 로고 - 문자 배지(P) 대신 실제 앱 아이콘 이미지를 쓴다(2027-01 홈 화면 리디자인 지시서). */
 .brand-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #4dffa8, var(--accent) 55%, var(--accent-dark));
-  color: #ffffff;
-  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
-  font-weight: 800;
-  font-size: 17px;
-  letter-spacing: -0.5px;
-  animation: brandGlow 3.2s ease-in-out infinite;
-}
-
-@keyframes brandGlow {
-  0%, 100% { box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.35), 0 0 18px rgba(var(--accent-rgb), 0.22); }
-  50% { box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.45), 0 0 26px rgba(var(--accent-2-rgb), 0.32); }
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  object-fit: cover;
 }
 
 .brand-accent {
@@ -947,41 +932,13 @@ body {
 .hero-match-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(160deg, var(--bg-elevated), var(--bg-card));
-  border: 1px solid var(--border-strong);
-  border-radius: 20px;
-  padding: 22px 20px;
+  background: #102019;
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  border-radius: 18px;
+  padding: 16px;
   cursor: pointer;
   box-shadow: var(--shadow);
   transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
-}
-
-/* 배경에 은은하게 번지는 그라디언트 글로우 두 개를 겹쳐서 "화려한" 입체감을 준다 */
-.hero-match-card::before {
-  content: "";
-  position: absolute;
-  inset: -30% -10% auto -10%;
-  height: 150%;
-  background: radial-gradient(circle at 18% 0%, rgba(var(--accent-rgb), 0.22), transparent 55%),
-    radial-gradient(circle at 88% 12%, rgba(var(--accent-2-rgb), 0.16), transparent 50%);
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* 호버 시 은은하게 떠오르는 그라디언트 테두리 링 */
-.hero-match-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: var(--gradient-brand);
-  opacity: 0;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  transition: opacity 0.3s var(--ease);
-  pointer-events: none;
 }
 
 .hero-match-card:hover {
@@ -989,19 +946,10 @@ body {
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
 }
 
-.hero-match-card:hover::after {
-  opacity: 0.55;
-}
-
-/* 라이브 경기는 그라디언트 글로우가 은은하게 숨쉬듯 펄스 */
+/* 매트 리디자인(2027-01) - 화려한 펄스 글로우 대신 테두리만 살짝 밝혀서 "라이브 중"을 조용히 표시 */
 .hero-match-card.is-live {
+  border-color: rgba(var(--accent-rgb), 0.55);
   box-shadow: var(--glow-live);
-  animation: heroLiveGlow 2.4s ease-in-out infinite;
-}
-
-@keyframes heroLiveGlow {
-  0%, 100% { box-shadow: var(--glow-live); }
-  50% { box-shadow: 0 0 0 1px rgba(var(--accent-2-rgb), 0.6), 0 0 34px rgba(var(--accent-rgb), 0.38), 0 10px 30px rgba(0, 0, 0, 0.45); }
 }
 
 .hero-match-top, .hero-match-teams {
@@ -1014,33 +962,67 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 
 .hero-match-top-info {
   display: flex;
   align-items: center;
-  gap: 7px;
-  background: rgba(255, 255, 255, 0.06);
-  padding: 4px 12px 4px 5px;
-  border-radius: 999px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .hero-match-comp-emblem {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   object-fit: contain;
-  border-radius: 7px;
+  border-radius: 6px;
   background: #eef2ef;
   padding: 2px;
+  flex-shrink: 0;
 }
 
 .hero-match-comp-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-match-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* LIVE 배지 - 붉은 점 + "LIVE 74'" */
+.hero-live-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11.5px;
   font-weight: 800;
-  color: var(--text-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  color: #ff7a85;
+  background: rgba(255, 71, 87, 0.16);
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.hero-live-badge .live-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--live-red);
+}
+
+.hero-match-top-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .hero-match-teams {
@@ -1054,14 +1036,14 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   cursor: pointer;
 }
 
 .hero-match-team span {
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 800;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1069,13 +1051,19 @@ body {
   max-width: 100%;
 }
 
+.hero-match-xg {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .hero-match-crest {
-  width: 60px;
-  height: 60px;
+  width: 56px;
+  height: 56px;
   object-fit: contain;
   border-radius: 50%;
   background: #eef2ef;
-  padding: 9px;
+  padding: 8px;
   box-shadow: 0 0 0 3px var(--bg-card), 0 0 0 5px rgba(var(--accent-rgb), 0.22), 0 6px 16px rgba(0, 0, 0, 0.3);
   transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
 }
@@ -1089,14 +1077,16 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
   padding: 0 8px;
 }
 
 .hero-match-score {
-  font-size: 36px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
+  font-family: "Barlow Condensed", "Segoe UI", sans-serif;
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
 .hero-match-card.is-live .hero-match-score {
@@ -1104,52 +1094,48 @@ body {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 14px rgba(var(--accent-rgb), 0.35));
 }
 
-.hero-match-status {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-muted);
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+.hero-match-bottom {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 5px;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hero-match-scorers {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
-.hero-match-status.live {
-  color: #06241c;
-  background: var(--gradient-live);
-  font-weight: 800;
-  box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.35);
-}
-
-.hero-match-status.live .live-dot {
-  background: #06241c;
-  box-shadow: none;
-  animation: pulse 1.2s infinite;
-}
-
-.hero-match-status.scheduled {
-  color: var(--gold);
-  background: rgba(255, 209, 102, 0.1);
-}
-
-.hero-match-status.stale {
-  color: var(--gold);
-  background: rgba(255, 209, 102, 0.1);
+.hero-shotmap-link {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 /* ---------- Matches list ---------- */
 .competition-group {
   margin-bottom: 22px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 16px;
   overflow: hidden;
-  background: var(--bg-elevated);
+  background: var(--bg-card);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
 }
 
@@ -1159,7 +1145,7 @@ body {
   align-items: center;
   gap: 8px;
   padding: 12px 16px 12px 20px;
-  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.09), rgba(255, 255, 255, 0.02) 65%);
+  background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
   font-weight: 700;
   font-size: 13.5px;
@@ -1319,10 +1305,10 @@ body {
 .match-row {
   position: relative;
   display: grid;
-  grid-template-columns: 56px 1fr auto 1fr auto;
+  grid-template-columns: 54px 1fr auto;
   align-items: center;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 12px 40px 12px 16px;
   border-bottom: 1px solid var(--border);
   cursor: pointer;
   transition: background 0.2s var(--ease), transform 0.2s var(--ease);
@@ -1397,7 +1383,12 @@ body {
   opacity: 1;
 }
 
+/* 새 3열 그리드(시간|팀명 2줄|스코어 2줄)엔 알림벨 넣을 자리가 따로 없어서, 행 우상단에 겹쳐 띄운다
+   (.match-row가 position:relative라 이 absolute가 행 기준으로 붙는다). */
 .match-row-actions {
+  position: absolute;
+  top: 10px;
+  right: 12px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1418,9 +1409,10 @@ body {
 
 .match-status {
   font-size: 12px;
-  font-weight: 700;
-  color: var(--text-muted);
+  font-weight: 800;
+  color: var(--text-secondary);
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .match-status.live {
@@ -1474,20 +1466,24 @@ body {
   color: var(--gold);
 }
 
-.team {
+/* 홈 화면 매트 리디자인(2027-01) - 팀명 2줄을 쌓는 칸. 기존 .team/.team.away(좌우 나란히, 원정은
+   오른쪽 정렬+역순)는 이제 안 쓰여서 뺐다 - 이 칸은 홈/원정 모두 같은 방향(엠블럼→이름)으로 쌓는다. */
+.mrow-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mrow-team {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 24px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   min-width: 0;
   cursor: pointer;
-}
-
-.team.away {
-  justify-content: flex-end;
-  text-align: right;
-  flex-direction: row-reverse;
 }
 
 .team-crest {
@@ -1513,33 +1509,29 @@ body {
   margin-left: 2px;
 }
 
-.score-box {
+/* 스코어 2줄 - 팀명 칸(.mrow-teams)과 나란히 쌓여서 같은 줄끼리 높이가 맞게 gap을 맞춘다. */
+.mrow-scores {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.mrow-score {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 17px;
+  justify-content: flex-end;
+  min-height: 24px;
+  font-family: "Barlow Condensed", "Segoe UI", sans-serif;
+  font-size: 19px;
   font-weight: 800;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  min-width: 56px;
-  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  min-width: 18px;
 }
 
-.score-box.live-score {
-  background: var(--gradient-live);
-  color: #06241c;
-  font-weight: 900;
-  box-shadow: 0 3px 12px rgba(var(--accent-rgb), 0.3);
-}
-
-.score-box.live-score .score-dash {
-  color: rgba(6, 36, 28, 0.55);
-}
-
-.score-dash {
-  color: var(--text-muted);
-  font-weight: 400;
+.mrow-score.live {
+  color: var(--accent);
 }
 
 .empty-state, .loading, .error-state {
@@ -7533,17 +7525,16 @@ table.standings-table {
 
 /* ---------- Responsive ---------- */
 @media (max-width: 480px) {
-  /* 경기 목록 행 한 칸(375px 기준)을 실측(Playwright 헤드리스로 iPhone 뷰포트 스크린샷 확인)해보니
-     티켓(🎟)만 있던 시절 기준값(auto 폭 칼럼 3개 + score-box min-width:56px)이 TV(📺) 아이콘까지
-     최대 3개가 붙는 경우(K리그 경기 등: 중계+티켓+알림벨) 팀 이름 칸이 33px까지 눌려 "Ga…"처럼
-     두 글자만 보이는 문제가 있었다. 시각/스코어/액션 칼럼을 각각 줄여 팀 이름에 공간을 돌려준다.
-     (숫자는 실측 후 재조정한 값 - 감으로 정한 값이 아님.) */
+  /* 경기 목록 행 한 칸(375px 기준) 좁은 화면 대응 - 매트 리디자인(2027-01)으로 5열(시간/홈팀/스코어/
+     원정팀/액션) 그리드가 3열(시간/팀명 2줄/스코어 2줄)로 바뀌고 알림벨이 행 우상단에 겹쳐 뜨는
+     방식으로 바뀌어서, 예전 5열 기준(Playwright 실측값)은 더 이상 맞지 않는다 - 같은 원칙(시간/스코어
+     칼럼을 줄여 팀 이름에 공간을 돌려줌)으로 새 3열 구조에 맞게 다시 잡은 값이다(실기기 재확인 권장).*/
   .match-row {
-    grid-template-columns: 34px 1fr auto 1fr auto;
+    grid-template-columns: 30px 1fr auto;
     gap: 4px;
-    padding: 10px 8px;
+    padding: 10px 34px 10px 8px;
   }
-  .team {
+  .mrow-team {
     gap: 5px;
   }
   .team-crest {
@@ -7556,14 +7547,12 @@ table.standings-table {
   .match-status {
     font-size: 10.5px;
   }
-  .score-box {
-    min-width: 34px;
-    padding: 3px 5px;
-    font-size: 14px;
-    gap: 3px;
+  .mrow-score {
+    font-size: 16px;
   }
   .match-row-actions {
     gap: 2px;
+    right: 8px;
   }
   .hero-match-crest {
     width: 48px;

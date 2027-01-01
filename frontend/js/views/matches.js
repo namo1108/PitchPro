@@ -1348,6 +1348,11 @@ function attachWatchBells(root, onToggle) {
   });
 }
 
+// 목록 단계(매치 리스트 응답)에는 실제 슈팅맵 데이터가 없어서(상세 진입 시에만 365scores를 조회해
+// 채움 - src/routes/matchDetail.js) 같은 지원 대회 코드만 그대로 맞춰 "지원 경기인지" 휴리스틱으로
+// 추정한다. 두 쪽이 어긋나면 존재하지도 않는 슈팅맵으로 링크를 보여주게 되니, 저쪽이 바뀌면 여기도 맞춰야 한다.
+const SHOT_MAP_SUPPORTED_CODES = new Set(["PL", "PD", "BL1", "SA", "FL1", "DED", "J1"]);
+
 function renderHeroCard(m) {
   const card = document.createElement("div");
   card.className = "hero-match-card";
@@ -1372,41 +1377,91 @@ function renderHeroCard(m) {
     : formatKickoff(m.utcDate);
   const statusClass = m.dataStale ? "stale" : isLive ? "live" : isFinished ? "finished" : "scheduled";
 
+  // 상단 바 우측 - 라이브면 LIVE 배지, 아니면 예정/종료 시각을 수수하게 텍스트로만 보여준다
+  // (기존엔 이 상태 표시가 스코어 아래 가운데에 있었는데, 리디자인 지시서대로 상단 바로 옮긴다).
+  const topRightStatusHtml = isLive
+    ? `<span class="hero-live-badge"><span class="live-dot"></span>LIVE ${statusText}</span>`
+    : `<span class="hero-match-top-status ${statusClass}">${statusText}</span>`;
+
+  const shotMapSupported = SHOT_MAP_SUPPORTED_CODES.has(m.competition.code) && (isLive || isFinished);
+
   card.innerHTML = `
     <div class="hero-match-top">
       <div class="hero-match-top-info">
         ${emblemImg(m.competition, "hero-match-comp-emblem")}
-        <span class="hero-match-comp-name">${m.competition.name}</span>
+        <span class="hero-match-comp-name">${m.competition.name} · 주요 경기</span>
       </div>
-      <div class="match-row-actions">
-        ${watchBellHtml(m)}
+      <div class="hero-match-top-right">
+        ${topRightStatusHtml}
+        <div class="match-row-actions">${watchBellHtml(m)}</div>
       </div>
     </div>
     <div class="hero-match-teams">
       <div class="hero-match-team" data-team-id="${m.homeTeam.id}">
         ${crestImg(m.homeTeam, "hero-match-crest")}
         <span>${m.homeTeam.shortName || m.homeTeam.name}</span>
+        ${heroXgHtml(m, m.homeTeam.id)}
         ${redCardBadgeHtml(m, m.homeTeam.id)}
       </div>
       <div class="hero-match-center">
         <div class="hero-match-score">${hasScore ? `${home} - ${away}` : "vs"}</div>
-        <div class="hero-match-status ${statusClass}">${isLive ? '<span class="live-dot"></span>' : ""}${statusText}</div>
       </div>
       <div class="hero-match-team" data-team-id="${m.awayTeam.id}">
         ${crestImg(m.awayTeam, "hero-match-crest")}
         <span>${m.awayTeam.shortName || m.awayTeam.name}</span>
+        ${heroXgHtml(m, m.awayTeam.id)}
         ${redCardBadgeHtml(m, m.awayTeam.id)}
       </div>
     </div>
-    ${goalSummaryHtml(m)}
+    ${heroBottomBarHtml(m, shotMapSupported)}
   `;
 
   // 팀 엠블럼/이름을 눌러도 팀 정보가 아니라 이 경기 상세로 가야 한다(2026-08-25 피드백 - 카드
   // 아무 데나 눌러도 경기 정보가 나와야 하는데, 엠블럼만 따로 팀 페이지로 새는 게 헷갈림).
   attachWatchBells(card);
 
+  if (shotMapSupported) {
+    card.querySelector(".hero-shotmap-link")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      loadMatchDetail(m.id, m, "stats");
+    });
+  }
+
   card.addEventListener("click", () => loadMatchDetail(m.id, m));
   return card;
+}
+
+// xG 보조 텍스트 - 목록 단계 응답엔 아직 m.statistics가 없어(상세 진입해야 채워짐) 지금은 항상
+// 비어있지만, 나중에 목록에서도 내려주게 되면 코드 변경 없이 바로 뜨도록 자리만 만들어둔다.
+function heroXgHtml(m, teamId) {
+  const stat = m.statistics?.find?.((s) => s.teamId === String(teamId));
+  const xg = stat?.stats?.xg;
+  if (xg === undefined || xg === null || xg === "") return "";
+  return `<span class="hero-match-xg">xG ${Number(xg).toFixed(2)}</span>`;
+}
+
+// 히어로 카드 하단 바 - 득점자 요약(시간순 한 줄, 기존 goalSummaryHtml의 홈/원정 2단 구성과 달리
+// 히어로 카드 전용으로 새로 만든다 - 아래 리그별 목록 행의 goalSummaryHtml은 그대로 둔다) + 슈팅맵 링크.
+// 둘 다 없으면 테두리만 남은 빈 바가 보이지 않도록 바 자체를 렌더링하지 않는다.
+function heroBottomBarHtml(m, shotMapSupported) {
+  const scorersText = heroScorersText(m);
+  if (!scorersText && !shotMapSupported) return "";
+  return `
+    <div class="hero-match-bottom">
+      <div class="hero-match-scorers">${scorersText}</div>
+      ${shotMapSupported ? '<button type="button" class="hero-shotmap-link">슈팅맵 보기 →</button>' : ""}
+    </div>
+  `;
+}
+
+function heroScorersText(m) {
+  const goals = m.goalEvents;
+  if (!goals?.length) return "";
+  return goals
+    .slice()
+    .sort((a, b) => parseInt(a.minute, 10) - parseInt(b.minute, 10))
+    .map((g) => `${g.minute}' ${g.scorer}${g.ownGoal ? "(OG)" : ""}`)
+    .join(" · ");
 }
 
 // 경기 목록(메인 화면)에서 퇴장당한 선수가 있는 팀 옆에 표기한다 - detectCardsAndNotify.js가
@@ -1466,29 +1521,33 @@ function renderMatchRow(m, opts = {}) {
     statusHtml = `<div class="match-status scheduled">${formatKickoff(m.utcDate)}</div>`;
   }
 
-  const scoreHtml = hasScore
-    ? `<div class="score-box ${isLive ? "live-score" : ""}">${home}<span class="score-dash">:</span>${away}</div>`
-    : `<div class="score-box">vs</div>`;
-
   // 시간순 모드는 대회 그룹 헤더가 없어서, 행 하나하나에 이 경기가 어느 대회인지 작게 태그를
   // 붙여줘야 한다(안 그러면 팀 이름만 보고 어떤 대회 경기인지 알 방법이 없다).
   const compTagHtml = opts.showCompetition
     ? `<div class="match-row-comp-tag">${emblemImg(m.competition, "match-row-comp-emblem")}<span>${m.competition.name}</span></div>`
     : "";
 
+  // 홈 화면 매트 리디자인(2027-01) - 팀명 2줄/스코어 2줄을 나란히 쌓는 표 형태로 바꾼다(예전엔
+  // 상태|홈팀|스코어박스|원정팀|액션 5열을 한 줄로 늘어놓았다). 알림벨은 그 자리가 없어져서 행
+  // 우상단에 겹쳐 띄운다(.match-row가 이미 position:relative라 별도 wrapper 없이 바로 된다).
   row.innerHTML = `
     ${compTagHtml}
     ${statusHtml}
-    <div class="team home" data-team-id="${m.homeTeam.id}">
-      ${crestImg(m.homeTeam, "team-crest")}
-      <span class="team-name">${m.homeTeam.shortName || m.homeTeam.name}</span>
-      ${redCardBadgeHtml(m, m.homeTeam.id)}
+    <div class="mrow-teams">
+      <div class="mrow-team" data-team-id="${m.homeTeam.id}">
+        ${crestImg(m.homeTeam, "team-crest")}
+        <span class="team-name">${m.homeTeam.shortName || m.homeTeam.name}</span>
+        ${redCardBadgeHtml(m, m.homeTeam.id)}
+      </div>
+      <div class="mrow-team" data-team-id="${m.awayTeam.id}">
+        ${crestImg(m.awayTeam, "team-crest")}
+        <span class="team-name">${m.awayTeam.shortName || m.awayTeam.name}</span>
+        ${redCardBadgeHtml(m, m.awayTeam.id)}
+      </div>
     </div>
-    ${scoreHtml}
-    <div class="team away" data-team-id="${m.awayTeam.id}">
-      ${crestImg(m.awayTeam, "team-crest")}
-      <span class="team-name">${m.awayTeam.shortName || m.awayTeam.name}</span>
-      ${redCardBadgeHtml(m, m.awayTeam.id)}
+    <div class="mrow-scores">
+      <div class="mrow-score ${isLive ? "live" : ""}">${hasScore ? home : "-"}</div>
+      <div class="mrow-score ${isLive ? "live" : ""}">${hasScore ? away : "-"}</div>
     </div>
     <div class="match-row-actions">
       ${watchBellHtml(m)}

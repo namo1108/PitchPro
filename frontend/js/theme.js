@@ -10,7 +10,7 @@ export function setTheme(theme) {
   const next = theme === "light" ? "light" : "dark";
   localStorage.setItem(THEME_KEY, next);
   document.documentElement.dataset.theme = next;
-  document.getElementById("theme-color-meta")?.setAttribute("content", next === "light" ? "#f4f8f5" : "#0a1410");
+  document.getElementById("theme-color-meta")?.setAttribute("content", next === "light" ? "#f4f8f5" : "#0a120f");
   window.dispatchEvent(new CustomEvent("theme-changed", { detail: { theme: next } }));
 }
 
