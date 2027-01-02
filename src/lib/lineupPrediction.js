@@ -136,6 +136,16 @@ function subsetsOfSize(tokens, size, variantFn) {
 // 걸려서 레알 유망주 "Pedro Porro"의 평점이 엉뚱하게 바뀌었었다) 어느 쪽이 맞는지 알 길이 없으니
 // 매칭을 포기한다 - 오매칭보다 "모르겠으면 팀 수준 폴백"이 훨씬 안전하다. 토큰이 6개 넘으면 조합
 // 폭발 방지를 위해 전체 일치만 본다(실전에서 6개 넘는 이름은 거의 없다).
+// 선수능력치 PDF DB는 0~100 능력치라고 가정하고 설계됐는데(playerSubScores 주석 참고), 실제로는
+// PDF 추출 과정의 오류로 0점이거나 100을 훌쩍 넘는(651점 등) 값이 수십 건 섞여 있다(2027-01-02
+// 전체 DB 감사로 발견 - "barthelm maxime":651.31, "boubaya tristan":649.49 등 전혀 유명하지 않은
+// 선수가 최상위권을 차지). 이런 값은 clamp(20,99)로 그냥 잘려서 쓰이면 무명 선수가 세계 최정상급
+// 평점으로 잘못 표시되므로, 매칭 단계에서부터 "신뢰할 수 없는 값"으로 보고 버린다 - 이름이 DB에
+// 걸려도 값 자체가 터무니없으면 매칭 실패(undefined)와 동일하게 취급해 팀 수준 폴백으로 넘긴다.
+function isPlausibleRating(r) {
+  return typeof r === "number" && Number.isFinite(r) && r > 0 && r <= 100;
+}
+
 export function matchAbilityRating(name, abilityDb) {
   const tokens = tokenizeName(name);
   if (!tokens.length) return undefined;
@@ -149,19 +159,19 @@ export function matchAbilityRating(name, abilityDb) {
   if (tokens.length === 1) {
     const candidates = new Set([tokens[0]]);
     if (altTokens && altTokens[0]) candidates.add(altTokens[0]);
-    const hits = [...candidates].map((key) => abilityDb[key]).filter((r) => typeof r === "number");
+    const hits = [...candidates].map((key) => abilityDb[key]).filter(isPlausibleRating);
     if (hits.length === 1) return hits[0];
     return undefined;
   }
   if (tokens.length > 6) {
     const rating = abilityDb[[...tokens].sort().join(" ")];
-    return typeof rating === "number" ? rating : undefined;
+    return isPlausibleRating(rating) ? rating : undefined;
   }
 
   for (let size = tokens.length; size >= 2; size--) {
     const hits = subsetsOfSize(tokens, size, variantFn)
       .map((key) => ({ key, rating: abilityDb[key] }))
-      .filter((h) => typeof h.rating === "number");
+      .filter((h) => isPlausibleRating(h.rating));
     if (hits.length === 1) return hits[0].rating;
     if (hits.length >= 2) return undefined; // 애매 - 포기(더 작은 크기로 내려가도 안전해지지 않는다)
   }
@@ -173,7 +183,7 @@ export function matchAbilityRating(name, abilityDb) {
   // 것과 같으므로 시도할 의미가 없어 건너뛴다.
   if (!tokens.some((t) => t.length >= 5)) return undefined;
   const deletionKeys = subsetsOfSize(tokens, tokens.length, (token) => allSingleCharDeletions(token));
-  const fallbackHits = deletionKeys.map((key) => abilityDb[key]).filter((r) => typeof r === "number");
+  const fallbackHits = deletionKeys.map((key) => abilityDb[key]).filter(isPlausibleRating);
   if (fallbackHits.length === 1) return fallbackHits[0];
   return undefined; // 0개면 매칭 실패, 2개 이상이면 애매해서 포기
 }
