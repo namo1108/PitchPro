@@ -66,14 +66,46 @@ export function normalizePlayerName(name) {
   return [...tokenizeName(name)].sort().join(" ");
 }
 
+// tokenizeName은 발음기호 글자를 "기본 문자로" 치환한다(é -> e). 그런데 PDF 추출 과정에서는
+// 발음기호가 붙은 글자가 기본 문자로 남는 게 아니라 통째로 사라지는 경우가 있다 - 끝 글자뿐 아니라
+// 단어 중간에서도 그렇다(예: "Moisés" -> "Moiss", 2027-01-02 Caicedo 사례로 발견: KV
+// playerability:db:v1에 "caicedo moiss"로 들어있었다). NFD로 낱글자씩 쪼개서 조합 문자가 붙는(즉
+// 코드포인트가 2개 이상이 되는) 글자만 골라 통째로 지운 버전을 별도로 만들어 후보로 쓴다. 원본에
+// 발음기호가 아예 없으면 tokenizeName 결과와 동일해진다.
+function tokenizeNameDiacriticDeleted(name) {
+  const s = [...String(name || "")]
+    .map((ch) => (ch.normalize("NFD").length > 1 ? "" : ch))
+    .join("")
+    .replace(/\uFFFD/g, "")
+    .toLowerCase()
+    .replace(/[-']/g, " ")
+    .replace(/[^a-z\s]/g, " ");
+  return s.split(/\s+/).filter(Boolean);
+}
+
 // PDF 추출 과정에서 발음기호 글자가 통째로 날아가는 경우가 있다(예: "Koundé"->"Kound",
 // "Modrić"->"Modri" - 악센트 제거가 아니라 글자 자체가 소실됨, 2026-12-20 Modrić 사례로 발견).
 // 5자 이상인 토큰만 "끝 1글자 뺀 버전"도 같이 후보로 둔다(4자 이하는 오매칭 위험이 커서 제외).
-function tokenVariants(token) {
-  return token.length >= 5 ? [token, token.slice(0, -1)] : [token];
+// altToken은 tokenizeNameDiacriticDeleted로 같은 위치에서 만든 토큰(위 끝-1글자 버전과 다를 때만 추가).
+function tokenVariants(token, altToken) {
+  const variants = token.length >= 5 ? [token, token.slice(0, -1)] : [token];
+  if (altToken && !variants.includes(altToken)) variants.push(altToken);
+  return variants;
 }
 
-function subsetsOfSize(tokens, size) {
+// 길이 5자 이상인 토큰에서 "아무 위치나 1글자 삭제한" 모든 변형을 만든다(원본 포함). API-Football이
+// 애초에 발음기호 없이("Moises Caicedo") 내려줘서 tokenizeNameDiacriticDeleted가 tokenizeName과
+// 동일해지는 경우, 어느 글자가 지워졌는지 알 길이 없으니 끝 글자만이 아니라 전체 위치를 다 시도한다
+// (2차 폴백 전용 - 조합 폭발 위험이 있어 기본 매칭 단계에서는 쓰지 않는다).
+function allSingleCharDeletions(token) {
+  if (token.length < 5) return [token];
+  const out = new Set([token]);
+  for (let i = 0; i < token.length; i++) out.add(token.slice(0, i) + token.slice(i + 1));
+  return [...out];
+}
+
+function subsetsOfSize(tokens, size, variantFn) {
+  const fn = variantFn || ((token) => tokenVariants(token));
   const n = tokens.length;
   const out = new Set();
   for (let mask = (1 << n) - 1; mask >= 1; mask--) {
@@ -85,7 +117,7 @@ function subsetsOfSize(tokens, size) {
     let combos = [[]];
     for (const i of positions) {
       const next = [];
-      for (const combo of combos) for (const variant of tokenVariants(tokens[i])) next.push([...combo, variant]);
+      for (const combo of combos) for (const variant of fn(tokens[i], i)) next.push([...combo, variant]);
       combos = next;
     }
     for (const combo of combos) out.add([...combo].sort().join(" "));
@@ -107,9 +139,19 @@ function subsetsOfSize(tokens, size) {
 export function matchAbilityRating(name, abilityDb) {
   const tokens = tokenizeName(name);
   if (!tokens.length) return undefined;
+
+  const deletedTokens = tokenizeNameDiacriticDeleted(name);
+  // 토큰 개수가 다르면(발음기호 글자만으로 이뤄진 토큰이 통째로 사라진 것 같은 극단적인 경우) 위치
+  // 대응이 깨지므로 안전하게 무시하고 tokenizeName 결과만 쓴다.
+  const altTokens = deletedTokens.length === tokens.length ? deletedTokens : null;
+  const variantFn = (token, i) => tokenVariants(token, altTokens ? altTokens[i] : undefined);
+
   if (tokens.length === 1) {
-    const rating = abilityDb[tokens[0]];
-    return typeof rating === "number" ? rating : undefined;
+    const candidates = new Set([tokens[0]]);
+    if (altTokens && altTokens[0]) candidates.add(altTokens[0]);
+    const hits = [...candidates].map((key) => abilityDb[key]).filter((r) => typeof r === "number");
+    if (hits.length === 1) return hits[0];
+    return undefined;
   }
   if (tokens.length > 6) {
     const rating = abilityDb[[...tokens].sort().join(" ")];
@@ -117,13 +159,23 @@ export function matchAbilityRating(name, abilityDb) {
   }
 
   for (let size = tokens.length; size >= 2; size--) {
-    const hits = subsetsOfSize(tokens, size)
+    const hits = subsetsOfSize(tokens, size, variantFn)
       .map((key) => ({ key, rating: abilityDb[key] }))
       .filter((h) => typeof h.rating === "number");
     if (hits.length === 1) return hits[0].rating;
     if (hits.length >= 2) return undefined; // 애매 - 포기(더 작은 크기로 내려가도 안전해지지 않는다)
   }
-  return undefined;
+
+  // 여기까지 왔으면 정확 일치 + 끝 1글자 변형 + 발음기호 통째 삭제 버전까지 전부 실패한 것 - API-
+  // Football이 애초에 발음기호 없이 내려줘서(altTokens===tokens) 위 변형들이 아무 도움이 안 됐을 수
+  // 있다. 마지막 폴백으로 "5자 이상 토큰에서 아무 위치나 1글자 삭제한 변형"을 전체 토큰 크기
+  // 그대로(부분집합 축소 없이) 시도한다 - 삭제 대상 토큰이 하나도 없으면 원본 전체일치를 또 보는
+  // 것과 같으므로 시도할 의미가 없어 건너뛴다.
+  if (!tokens.some((t) => t.length >= 5)) return undefined;
+  const deletionKeys = subsetsOfSize(tokens, tokens.length, (token) => allSingleCharDeletions(token));
+  const fallbackHits = deletionKeys.map((key) => abilityDb[key]).filter((r) => typeof r === "number");
+  if (fallbackHits.length === 1) return fallbackHits[0];
+  return undefined; // 0개면 매칭 실패, 2개 이상이면 애매해서 포기
 }
 
 // 선수능력치 DB에 이름이 안 걸린(매칭 실패) 선수는 팀 시즌 득실 기반 추정치로 폴백하는데, 이 추정치는
